@@ -1,0 +1,36 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Large evidence files & RAM/Disk dumps
+uploads/
+*.raw
+*.dmp
+*.vmem
+*.ad1
+*.E0[1-9]
+*.E[1-9][0-9]
+*.mem
+
+# Keep lightweight sample test data
+!sample_data/forensic_sample.E01
+!sample_data/physical_memory.mem
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# System and IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Streamlit secrets (keep config.toml)
+.streamlit/secrets.toml
+
+# Local experiment logs
+*.log

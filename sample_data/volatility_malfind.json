@@ -1,0 +1,13 @@
+[
+  {
+    "PID": 1840,
+    "Process": "explorer.exe",
+    "Address": "0x7ff7a1200000",
+    "VadTag": "VadS",
+    "Protection": "PAGE_EXECUTE_READWRITE",
+    "CommitCharge": 2,
+    "HexDump": "4d 5a 90 00 03 00 00 00 04 00 00 00 ff ff 00 00 b8 00 00 00 00 00 00 00 40 00 00 00 00 00 00 00",
+    "Disasm": "pop rax; mov rdi, [rsp+0x28]; call qword ptr [rax+0x10]; jmp qword ptr [rip+0x420]"
+  }
+]
+

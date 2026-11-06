@@ -1,0 +1,102 @@
+[
+  {
+    "PID": 640,
+    "PPID": 520,
+    "ImageFileName": "services.exe",
+    "Offset(V)": "0xffff9801a2040080",
+    "Threads": 12,
+    "Handles": 350,
+    "SessionId": 0,
+    "CreateTime": "2026-11-06T10:14:02Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 880,
+    "PPID": 640,
+    "ImageFileName": "svchost.exe",
+    "Offset(V)": "0xffff9801a24510c0",
+    "Threads": 18,
+    "Handles": 512,
+    "SessionId": 0,
+    "CreateTime": "2026-11-06T10:14:15Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 1840,
+    "PPID": 1024,
+    "ImageFileName": "explorer.exe",
+    "Offset(V)": "0xffff9801a3128080",
+    "Threads": 48,
+    "Handles": 1420,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:15:00Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 3020,
+    "PPID": 1840,
+    "ImageFileName": "WINWORD.EXE",
+    "Offset(V)": "0xffff9801a39941a0",
+    "Threads": 22,
+    "Handles": 620,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:12Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 4112,
+    "PPID": 3020,
+    "ImageFileName": "cmd.exe",
+    "Offset(V)": "0xffff9801a4001200",
+    "Threads": 2,
+    "Handles": 45,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:14Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 5280,
+    "PPID": 4112,
+    "ImageFileName": "powershell.exe",
+    "Offset(V)": "0xffff9801a4510440",
+    "Threads": 14,
+    "Handles": 380,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:15Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 6200,
+    "PPID": 5280,
+    "ImageFileName": "svch0st.exe",
+    "Offset(V)": "0xffff9801a4889020",
+    "Threads": 6,
+    "Handles": 120,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:18Z",
+    "ExitTime": null
+  },
+  {
+    "PID": 6840,
+    "PPID": 6200,
+    "ImageFileName": "whoami.exe",
+    "Offset(V)": "0xffff9801a4990150",
+    "Threads": 1,
+    "Handles": 28,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:20Z",
+    "ExitTime": "2026-11-06T10:30:21Z"
+  },
+  {
+    "PID": 7120,
+    "PPID": 6200,
+    "ImageFileName": "net.exe",
+    "Offset(V)": "0xffff9801a4998080",
+    "Threads": 1,
+    "Handles": 30,
+    "SessionId": 1,
+    "CreateTime": "2026-11-06T10:30:22Z",
+    "ExitTime": "2026-11-06T10:30:23Z"
+  }
+]
+

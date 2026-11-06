@@ -1,0 +1,36 @@
+{
+  "case_name": "Workstation Intrusion Investigation",
+  "case_number": "CASE-2026-PFA-001",
+  "examiner": "Principal DFIR Researcher",
+  "image_source": "forensic_sample.E01",
+  "carved_files_count": 4,
+  "artifacts": [
+    {
+      "artifact_id": 1,
+      "artifact_type": "TSK_KEYWORD_HIT",
+      "source_path": "C:\\Windows\\Temp\\svch0st.exe",
+      "description": "Keyword match: 'VirtualAllocEx' and 'WriteProcessMemory' unbacked binary",
+      "timestamp": "2026-11-06T10:30:18Z",
+      "is_notable": true,
+      "md5_hash": "beefcafe1234567890abcdef12345678"
+    },
+    {
+      "artifact_id": 2,
+      "artifact_type": "TSK_RECENT_OBJECT",
+      "source_path": "C:\\Users\\jdoe\\Downloads\\Invoice_Q3.docm",
+      "description": "Macro-enabled document opened via MS Word with embedded VBA payload",
+      "timestamp": "2026-11-06T10:30:12Z",
+      "is_notable": true,
+      "md5_hash": "f1f2f3f4f5f6f7f8f9f0f1f2f3f4f5f6"
+    },
+    {
+      "artifact_id": 3,
+      "artifact_type": "TSK_DELETED_FILE_CARVED",
+      "source_path": "Volume/Unallocated/Carved_Sector_0x45A00.bin",
+      "description": "Carved unallocated block containing Base64 encoded WebClient download Cradle",
+      "timestamp": "2026-11-06T10:30:16Z",
+      "is_notable": true,
+      "md5_hash": "ad7e9f8d3d74d57a0473b89e13e61829"
+    }
+  ]
+}

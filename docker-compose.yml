@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  aegis-dfir:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aegis-dfir:latest
+    container_name: aegis_dfir_platform
+    ports:
+      - "8501:8501"
+    environment:
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - LLM_ENDPOINT=http://ollama:11434
+    volumes:
+      - ./sample_data:/app/sample_data:ro
+      - ./models:/app/models
+    restart: unless-stopped
+    networks:
+      - dfir-net
+
+  # Optional local LLM service for Stage 4C forensic incident summarization
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aegis_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+    networks:
+      - dfir-net
+
+volumes:
+  ollama_models:
+
+networks:
+  dfir-net:
+    driver: bridge
+

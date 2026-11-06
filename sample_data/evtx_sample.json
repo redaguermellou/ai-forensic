@@ -1,0 +1,180 @@
+[
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1001,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:14:02.120Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 640,
+      "ParentProcessId": 520,
+      "Image": "C:\\Windows\\System32\\services.exe",
+      "CommandLine": "C:\\Windows\\system32\\services.exe",
+      "CurrentDirectory": "C:\\Windows\\system32\\",
+      "User": "NT AUTHORITY\\SYSTEM",
+      "Hashes": "SHA256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,MD5=8b1a9953c4611296a827abf8c47804d7"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1002,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:14:15.340Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 880,
+      "ParentProcessId": 640,
+      "Image": "C:\\Windows\\System32\\svchost.exe",
+      "CommandLine": "C:\\Windows\\system32\\svchost.exe -k DcomLaunch -p",
+      "CurrentDirectory": "C:\\Windows\\system32\\",
+      "User": "NT AUTHORITY\\SYSTEM",
+      "Hashes": "SHA256=4a6829707297e68cf0cfd1ebcc927705193ec176bc5a646c2436d4df6a9b407a,MD5=0c12ef9021481bca6a1955b28d5bb26e"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1003,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:15:00.000Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 1840,
+      "ParentProcessId": 1024,
+      "Image": "C:\\Windows\\explorer.exe",
+      "CommandLine": "C:\\Windows\\Explorer.EXE",
+      "CurrentDirectory": "C:\\Windows\\",
+      "User": "CORP\\jdoe",
+      "Hashes": "SHA256=112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00,MD5=d41d8cd98f00b204e9800998ecf8427e"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1040,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:12.450Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 3020,
+      "ParentProcessId": 1840,
+      "Image": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+      "CommandLine": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE\" /n \"C:\\Users\\jdoe\\Downloads\\Invoice_Q3.docm\"",
+      "CurrentDirectory": "C:\\Users\\jdoe\\Downloads\\",
+      "User": "CORP\\jdoe",
+      "Hashes": "SHA256=a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90,MD5=f1f2f3f4f5f6f7f8f9f0f1f2f3f4f5f6"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1041,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:14.880Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 4112,
+      "ParentProcessId": 3020,
+      "Image": "C:\\Windows\\System32\\cmd.exe",
+      "CommandLine": "C:\\Windows\\system32\\cmd.exe /c powershell.exe -nop -w hidden -enc JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ADsA",
+      "CurrentDirectory": "C:\\Users\\jdoe\\AppData\\Local\\Temp\\",
+      "User": "CORP\\jdoe",
+      "ParentImage": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+      "ParentCommandLine": "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE\" /n \"C:\\Users\\jdoe\\Downloads\\Invoice_Q3.docm\"",
+      "Hashes": "SHA256=9b71d224bd62f3785d96d46ad3ea3d733158a3b9952901552720e165369916e6,MD5=ad7e9f8d3d74d57a0473b89e13e61829"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1042,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:15.110Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 5280,
+      "ParentProcessId": 4112,
+      "Image": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "CommandLine": "powershell.exe -nop -w hidden -enc JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ADsA",
+      "CurrentDirectory": "C:\\Users\\jdoe\\AppData\\Local\\Temp\\",
+      "User": "CORP\\jdoe",
+      "ParentImage": "C:\\Windows\\System32\\cmd.exe",
+      "Hashes": "SHA256=3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e,MD5=633a921d7b003a274b77f9508d51a6d9"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1043,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:18.720Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 6200,
+      "ParentProcessId": 5280,
+      "Image": "C:\\Windows\\Temp\\svch0st.exe",
+      "CommandLine": "C:\\Windows\\Temp\\svch0st.exe -inject 1840",
+      "CurrentDirectory": "C:\\Windows\\Temp\\",
+      "User": "NT AUTHORITY\\SYSTEM",
+      "ParentImage": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "Hashes": "SHA256=deadbeefcafebabe1122334455667788deadbeefcafebabe1122334455667788,MD5=beefcafe1234567890abcdef12345678"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1044,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:20.050Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 6840,
+      "ParentProcessId": 6200,
+      "Image": "C:\\Windows\\System32\\whoami.exe",
+      "CommandLine": "whoami /all",
+      "CurrentDirectory": "C:\\Windows\\Temp\\",
+      "User": "NT AUTHORITY\\SYSTEM",
+      "ParentImage": "C:\\Windows\\Temp\\svch0st.exe",
+      "Hashes": "SHA256=887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbbaa99,MD5=11223344556677889900aabbccddeeff"
+    }
+  },
+  {
+    "System": {
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "EventID": 1,
+      "EventRecordID": 1045,
+      "TimeCreated": {
+        "@SystemTime": "2026-11-06T10:30:22.400Z"
+      }
+    },
+    "EventData": {
+      "ProcessId": 7120,
+      "ParentProcessId": 6200,
+      "Image": "C:\\Windows\\System32\\net.exe",
+      "CommandLine": "net user administrator",
+      "CurrentDirectory": "C:\\Windows\\Temp\\",
+      "User": "NT AUTHORITY\\SYSTEM",
+      "ParentImage": "C:\\Windows\\Temp\\svch0st.exe",
+      "Hashes": "SHA256=feedbeef12345678feedbeef12345678feedbeef12345678feedbeef12345678,MD5=cafecafe1234567812345678cafecafe"
+    }
+  }
+]
+

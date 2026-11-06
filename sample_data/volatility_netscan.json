@@ -1,0 +1,15 @@
+[
+  {
+    "Offset": "0xffff9801a5201080",
+    "Proto": "TCP",
+    "LocalAddr": "192.168.1.45",
+    "LocalPort": 49822,
+    "ForeignAddr": "185.220.101.5",
+    "ForeignPort": 443,
+    "State": "ESTABLISHED",
+    "PID": 1840,
+    "Owner": "explorer.exe",
+    "Created": "2026-11-06T10:30:25Z"
+  }
+]
+
