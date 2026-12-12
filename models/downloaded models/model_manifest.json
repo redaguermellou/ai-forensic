@@ -1,0 +1,20 @@
+{
+  "generated_at_utc": "2026-11-22T18:09:32.936556+00:00",
+  "artifacts": {
+    "isolation_forest.joblib": "dbe33505a7ec84b7bd864abc8cb75c4ddf8d77820f87dc3d6622993d9297d9cd",
+    "forensic_gcn_2layer.pt": "e790de8088fce3c2e6722c80dc673ddb3d75ef9e73d63866f6cf312c6027bd8c",
+    "forensic_bundle_v2.joblib": "1a9d83aa96e90a984a8cd71e451972e981a4d7b77f31fa5fbaa5907fdcd3f089"
+  },
+  "feature_columns": [
+    "shannon_entropy",
+    "levenshtein_dist",
+    "delta_t_sec",
+    "cmd_length",
+    "special_char_ratio",
+    "is_encoded_flag",
+    "is_lolbin",
+    "abnormal_parent",
+    "is_rwx_memory"
+  ],
+  "optimal_threshold": 0.999999980131785
+}

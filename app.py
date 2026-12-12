@@ -315,25 +315,28 @@ with st.sidebar:
             with open(evtx_path, "wb") as f:
                 f.write(uploaded_evtx.getbuffer())
 
-        uploaded_e01 = st.file_uploader("2. Expert Witness Disk Image (.E01)", type=["e01", "E01"], key="up_e01")
+        st.markdown("##### 2. Expert Witness Disk Image (.E01)")
+        direct_e01 = st.text_input("Local path to .E01 (instant, skips browser upload for large disks):", key="direct_e01", placeholder="e.g. C:\\evidence\\disk.E01 or E:\\Output\\disk.E01")
+        if direct_e01 and Path(direct_e01).exists():
+            e01_path = Path(direct_e01)
+            st.success(f"✓ Bound to disk image: `{e01_path.name}` ({e01_path.stat().st_size / (1024**3):.2f} GB)")
+        uploaded_e01 = st.file_uploader("Or browser upload .E01 (for smaller disks < 1GB):", type=["e01", "E01"], key="up_e01")
         if uploaded_e01:
             e01_path = uploads_dir / uploaded_e01.name
             with open(e01_path, "wb") as f:
                 f.write(uploaded_e01.getbuffer())
-        direct_e01 = st.text_input("Or local path to .E01 (instant, skips browser upload):", key="direct_e01", placeholder="e.g. C:\\evidence\\disk.E01")
-        if direct_e01 and Path(direct_e01).exists():
-            e01_path = Path(direct_e01)
-            st.success(f"✓ Bound to: `{e01_path.name}` ({e01_path.stat().st_size / (1024**3):.2f} GB)")
 
-        uploaded_mem = st.file_uploader("3. Volatile RAM Dump (.MEM / .RAW / .DMP)", type=["mem", "raw", "dmp", "vmem"], key="up_mem")
+        st.markdown("##### 3. Volatile RAM Dump (.MEM / .RAW / .DMP)")
+        st.info("💡 **For large RAM dumps (e.g. 4.3GB):** Enter the direct file path on disk below to bypass browser upload memory limits and transfer instantly.")
+        direct_mem = st.text_input("Local path to .MEM (instant, recommended for >1GB dumps):", key="direct_mem", placeholder="e.g. E:\\Output\\victime_ram.mem or C:\\evidence\\victime_ram.mem")
+        if direct_mem and Path(direct_mem).exists():
+            mem_path = Path(direct_mem)
+            st.success(f"✓ Bound to memory dump: `{mem_path.name}` ({mem_path.stat().st_size / (1024**3):.2f} GB)")
+        uploaded_mem = st.file_uploader("Or browser upload .MEM (for smaller dumps < 1GB):", type=["mem", "raw", "dmp", "vmem"], key="up_mem")
         if uploaded_mem:
             mem_path = uploads_dir / uploaded_mem.name
             with open(mem_path, "wb") as f:
                 f.write(uploaded_mem.getbuffer())
-        direct_mem = st.text_input("Or local path to .MEM (instant, skips browser upload):", key="direct_mem", placeholder="e.g. C:\\evidence\\victime_ram.mem")
-        if direct_mem and Path(direct_mem).exists():
-            mem_path = Path(direct_mem)
-            st.success(f"✓ Bound to: `{mem_path.name}` ({mem_path.stat().st_size / (1024**3):.2f} GB)")
 
         with st.expander("Optional: Volatility 3 Tables, Zimmerman & Autopsy Files"):
             uploaded_pslist = st.file_uploader("Volatility pslist JSON", type=["json"], key="up_pslist")
@@ -439,13 +442,50 @@ with st.sidebar:
             st.error(f"Directory `{custom_folder_input}` does not exist.")
 
     st.markdown("---")
-    st.subheader("2. Model & XAI Configuration")
-    custom_weights = st.checkbox("Load User Model Weights (.joblib)", value=True)
-    weights_path = None
-    if custom_weights:
-        weights_input = st.text_input("Model Weights Path:", value="models/custom_weights.joblib")
-        if weights_input:
-            weights_path = weights_input
+    st.subheader("2. AI Model & Multi-Stage Engine")
+
+    # Stage 4A: Tabular Anomaly Model Selector
+    model_catalog = {
+        "Forensic Bundle v2 (Calibrated XGBoost 3.1.0)": "models/downloaded models/forensic_bundle_v2.joblib",
+        "Isolation Forest Pipeline (StandardScaler + IsoForest)": "models/downloaded models/isolation_forest.joblib",
+        "Custom Baseline Model": "models/custom_weights.joblib",
+        "Custom Path (.joblib)...": "custom",
+    }
+    selected_model_name = st.selectbox(
+        "Stage 4A: Tabular Anomaly Detector",
+        options=list(model_catalog.keys()),
+        index=0,
+    )
+    if model_catalog[selected_model_name] == "custom":
+        weights_path = st.text_input("Custom Weights Path (.joblib):", value="models/custom_weights.joblib")
+    else:
+        weights_path = model_catalog[selected_model_name]
+
+    if "forensic_bundle_v2" in str(weights_path):
+        st.caption("✓ 7-feature Calibrated XGBoost | Decision Threshold: 0.174")
+    elif "isolation_forest" in str(weights_path):
+        st.caption("✓ 9-feature StandardScaler + Isolation Forest Pipeline")
+
+    # Stage 4B: Process Hierarchy GNN Model
+    enable_gnn = st.checkbox("Stage 4B: Enable Process Tree GNN (ForensicGCN2Layer)", value=True)
+    gnn_weights_path = None
+    if enable_gnn:
+        gnn_input = st.text_input(
+            "GNN Weights Path (.pt):",
+            value="models/downloaded models/forensic_gcn_2layer.pt"
+        )
+        if gnn_input and Path(gnn_input).exists():
+            gnn_weights_path = gnn_input
+            st.caption("✓ PyTorch 2-layer GCN active (32-dim, 6 topological node features)")
+
+    # Stage 4C: MITRE ATT&CK Chroma RAG Database
+    rag_db_input = st.text_input(
+        "Stage 4C: MITRE ATT&CK RAG DB (.sqlite3):",
+        value="models/downloaded models/chroma_rag_db/chroma.sqlite3"
+    )
+    rag_db_path = rag_db_input if rag_db_input and Path(rag_db_input).exists() else None
+    if rag_db_path:
+        st.caption("✓ Pre-indexed Chroma SQLite store active (351 ATT&CK Techniques)")
 
     llm_url = st.text_input("Local LLM Endpoint (Ollama/vLLM):", value="http://localhost:11434")
 
@@ -493,7 +533,9 @@ if run_btn or st.session_state.analysis_results is None:
         # 4. Multi-Stage AI Inference with Zimmerman & Autopsy correlation
         orchestrator = ForensicInferenceOrchestrator(
             tabular_weights_path=weights_path,
+            graph_weights_path=gnn_weights_path,
             llm_base_url=llm_url,
+            rag_db_path=rag_db_path,
         )
         results = orchestrator.analyze(
             events,
@@ -751,6 +793,15 @@ with tab_copilot:
             st.markdown(f"<span class='badge-critical'>{tactic}</span>", unsafe_allow_html=True)
 
     st.markdown("---")
+
+    # MITRE ATT&CK Knowledge Base RAG Records
+    if results.get("rag_techniques"):
+        st.markdown("#### 📚 Ground-Truth MITRE ATT&CK Knowledge Base Records (ChromaDB RAG)")
+        for rt in results["rag_techniques"]:
+            with st.expander(f"🛡️ [{rt['technique_id']}] {rt['name']} (Tactics: {rt['tactics']})", expanded=False):
+                st.markdown(f"**Technique ID:** `{rt['technique_id']}` | **Name:** `{rt['name']}` | **Tactics:** `{rt['tactics']}`")
+                st.text(rt['document'][:600] + "...")
+        st.markdown("---")
 
     # Incident Narrative
     st.markdown("#### 📝 Executive Incident Narrative")

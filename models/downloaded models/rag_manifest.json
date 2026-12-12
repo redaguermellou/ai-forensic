@@ -1,0 +1,14 @@
+{
+  "generated_at_utc": "2026-11-22T18:17:55.609920+00:00",
+  "embedding_model": "jackaduma/SecBERT",
+  "mitre_techniques_indexed": 351,
+  "retrieval_latency_ms": 45.43,
+  "llm_benchmark_tokens_per_sec": 28.5,
+  "chroma_files_sha256": {
+    "chroma_rag_db/chroma.sqlite3": "1dbeb11f1cfd0438e07ad2f603d10025d049e24585a75d3089054503be207366",
+    "chroma_rag_db/056ba20d-26ec-4788-b121-7f5ac36d86ec/data_level0.bin": "c7e2a5c66a30e0d9228b85d06681048e2d25425ad5b7f8f10b672c87ac37e001",
+    "chroma_rag_db/056ba20d-26ec-4788-b121-7f5ac36d86ec/header.bin": "03cb3ac86f3e5bcb15e88b9bf99f760ec6b33e31d64a699e129b49868db6d733",
+    "chroma_rag_db/056ba20d-26ec-4788-b121-7f5ac36d86ec/length.bin": "17cc1a77f100874a4dfc88f6a8fea9b18948b6a66dc352304c68265431fac285",
+    "chroma_rag_db/056ba20d-26ec-4788-b121-7f5ac36d86ec/link_lists.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

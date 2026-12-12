@@ -45,7 +45,9 @@ def main():
     analyze_parser.add_argument("--pslist", help="Path to Volatility 3 pslist JSON")
     analyze_parser.add_argument("--malfind", help="Path to Volatility 3 malfind JSON")
     analyze_parser.add_argument("--netscan", help="Path to Volatility 3 netscan JSON")
-    analyze_parser.add_argument("--weights", default="models/custom_weights.joblib", help="Path to custom tabular model weights (.joblib)")
+    analyze_parser.add_argument("--weights", default="models/downloaded models/forensic_bundle_v2.joblib", help="Path to tabular model weights (.joblib)")
+    analyze_parser.add_argument("--gnn-weights", default="models/downloaded models/forensic_gcn_2layer.pt", help="Path to GNN weights (.pt)")
+    analyze_parser.add_argument("--rag-db", default="models/downloaded models/chroma_rag_db/chroma.sqlite3", help="Path to MITRE ATT&CK Chroma SQLite DB")
     analyze_parser.add_argument("--case-id", default="CASE-2026-CLI-001", help="Investigative Case ID")
     analyze_parser.add_argument("--output", default="incident_analysis.json", help="Path to output JSON summary")
     analyze_parser.add_argument("--export-case", help="Path to export CASE/UCO 2.0 JSON-LD bundle")
@@ -161,7 +163,11 @@ def main():
             print(f"[+] CASE/UCO 2.0 bundle exported to: {args.export_case}")
 
         # 3. Multi-Stage Inference
-        orchestrator = ForensicInferenceOrchestrator(tabular_weights_path=args.weights)
+        orchestrator = ForensicInferenceOrchestrator(
+            tabular_weights_path=args.weights,
+            graph_weights_path=args.gnn_weights,
+            rag_db_path=args.rag_db,
+        )
         results = orchestrator.analyze(
             events,
             mem_artifacts,

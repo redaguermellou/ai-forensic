@@ -48,6 +48,26 @@ KNOWN_SYSTEM_BINARIES = [
     "msiexec.exe",
 ]
 
+KNOWN_LOLBINS = {
+    "powershell.exe",
+    "cmd.exe",
+    "certutil.exe",
+    "mshta.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "rundll32.exe",
+    "regsvr32.exe",
+    "bitsadmin.exe",
+    "wmic.exe",
+    "csc.exe",
+    "installutil.exe",
+    "cvtres.exe",
+    "reg.exe",
+    "wevtutil.exe",
+    "schtasks.exe",
+    "msbuild.exe",
+}
+
 SUSPICIOUS_CLI_KEYWORDS = [
     r"-enc",
     r"-encodedcommand",
@@ -282,7 +302,25 @@ def extract_tabular_features(
                     autopsy_desc = a.description
                     break
 
+        # Calculate model manifest features (special char ratio, lolbin, encoded flag)
+        spec_chars = re.findall(r"[^a-zA-Z0-9\s]", ev.command_line)
+        special_char_ratio = float(len(spec_chars) / max(len(ev.command_line), 1))
+        is_encoded_flag = 1.0 if any(re.search(p, cmd_lower) for p in [r"-enc", r"-encodedcommand", r"downloadstring", r"invoke-expression", r"iex", r"frombase64string"]) else 0.0
+        is_lolbin = 1.0 if ev.image_name.lower() in KNOWN_LOLBINS else 0.0
+
         feature_vector = {
+            # Standard model manifest feature columns (9 features)
+            "shannon_entropy": cmd_entropy,
+            "levenshtein_dist": float(min_dist),
+            "delta_t_sec": temporal_delta,
+            "cmd_length": cmd_len,
+            "special_char_ratio": special_char_ratio,
+            "is_encoded_flag": is_encoded_flag,
+            "is_lolbin": is_lolbin,
+            "abnormal_parent": is_unusual_parent,
+            "is_rwx_memory": has_injection,
+
+            # Legacy / High-density extended features (18 features)
             "cmdline_entropy": cmd_entropy,
             "image_entropy": img_entropy,
             "cmdline_length": cmd_len,

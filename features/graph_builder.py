@@ -95,6 +95,15 @@ class ProcessDAGBuilder:
                         is_typosquat=0.0,
                         is_path_anomalous=0.0,
                         rwx_pages_count=0.0,
+                        shannon_entropy=0.0,
+                        levenshtein_dist=0.0,
+                        delta_t_sec=0.0,
+                        cmd_length=0.0,
+                        is_lolbin=0.0,
+                        abnormal_parent=0.0,
+                        special_char_ratio=0.0,
+                        is_encoded_flag=0.0,
+                        is_rwx_memory=0.0,
                     )
                 self.graph.add_edge(external_parent, n, edge_type="process_spawn", weight=1.0)
 
@@ -162,10 +171,22 @@ class ProcessDAGBuilder:
         ]
 
         x_matrix: List[List[float]] = []
+        feature_keys_6 = [
+            "shannon_entropy",
+            "levenshtein_dist",
+            "delta_t_sec",
+            "cmd_length",
+            "is_lolbin",
+            "abnormal_parent",
+        ]
+        x_6_matrix: List[List[float]] = []
+
         for n in nodes:
             data = self.graph.nodes[n]
             vec = [float(data.get(k, 0.0)) for k in feature_keys]
             x_matrix.append(vec)
+            vec_6 = [float(data.get(k, 0.0)) for k in feature_keys_6]
+            x_6_matrix.append(vec_6)
 
         src_indices: List[int] = []
         dst_indices: List[int] = []
@@ -183,11 +204,13 @@ class ProcessDAGBuilder:
 
         return {
             "x": x_matrix,
+            "x_6": x_6_matrix,
             "edge_index": edge_index,
             "num_nodes": len(nodes),
             "num_edges": len(src_indices),
             "feature_dim": len(feature_keys),
             "feature_names": feature_keys,
+            "feature_names_6": feature_keys_6,
             "node_to_idx": self.node_to_idx,
             "idx_to_node": self.idx_to_node,
             "edge_types": edge_types,
