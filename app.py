@@ -29,7 +29,14 @@ from core.integrity import (
 from core.e01_parser import E01Parser
 from core.memory_engine import VolatilityMemoryEngine, find_volatility_cli
 from core.static_malware import StaticMalwareAnalyzer, build_synthetic_test_pe_sample
-from parsers.evtx_parser import parse_evtx_telemetry
+from core.playbooks import PlaybookGenerator
+from core.report_generator import ForensicReportGenerator
+from parsers.evtx_parser import (
+    parse_evtx_telemetry,
+    parse_multiple_evtx,
+    discover_evtx_files,
+    ProcessCreationEvent,
+)
 from parsers.memory_parser import parse_volatility_data
 from parsers.zimmerman_parser import parse_zimmerman_data
 from parsers.autopsy_parser import parse_autopsy_data
@@ -154,10 +161,142 @@ _DEFAULT_STATE = {
     "xai_engine": None,
     "orchestrator_params": None,
     "static_malware_report": None,
+    "evtx_summary": [],
+    "playbooks": [],
 }
 for _k, _v in _DEFAULT_STATE.items():
     if _k not in st.session_state:
         st.session_state[_k] = _v
+
+
+# ---------------------------------------------------------
+# Helper: Incident Response Playbooks & Multi-Format Reports Window
+# ---------------------------------------------------------
+def render_playbooks_and_reports_window(
+    key_prefix: str,
+    results: Dict[str, Any],
+    custody_audit: Dict[str, Any],
+    playbooks: List[Dict[str, Any]],
+    evtx_summary: List[Dict[str, Any]],
+    e01_summary: Optional[Dict[str, Any]] = None,
+    static_malware_report: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Renders interactive NIST SP 800-61 IR Playbooks and multi-format Executive Reports."""
+    pb_gen = PlaybookGenerator()
+    rep_gen = ForensicReportGenerator()
+    case_id = results.get("case_id", "CASE-DFIR")
+
+    st.subheader("📋 Incident Response Playbooks & Executive Report Studio")
+    st.caption(
+        "Automated NIST SP 800-61 (PICERL) response playbooks pre-filled with real case PIDs/IOCs, "
+        "plus standalone HTML (Print-to-PDF), Markdown, and JSON investigation reports."
+    )
+
+    # 1. Multi-EVTX Ingestion Summary
+    if evtx_summary:
+        with st.expander(f"📂 Ingested EVTX Telemetry Sources ({len(evtx_summary)} file(s))", expanded=False):
+            st.dataframe(pd.DataFrame(evtx_summary), use_container_width=True, hide_index=True)
+
+    # 2. One-Click Executive Report Export Bar
+    st.markdown("#### 📑 Generate & Download Full Investigation Report")
+    full_md = rep_gen.build_markdown_report(
+        results=results,
+        custody_audit=custody_audit,
+        playbooks=playbooks,
+        evtx_summary=evtx_summary,
+        e01_summary=e01_summary,
+        static_malware_report=static_malware_report,
+    )
+    full_html = rep_gen.build_html_report(
+        results=results,
+        custody_audit=custody_audit,
+        playbooks=playbooks,
+        evtx_summary=evtx_summary,
+        e01_summary=e01_summary,
+        static_malware_report=static_malware_report,
+    )
+    full_json = rep_gen.build_json_package(
+        results=results,
+        custody_audit=custody_audit,
+        playbooks=playbooks,
+        evtx_summary=evtx_summary,
+    )
+    pb_md = pb_gen.export_playbooks_markdown(case_id, playbooks)
+
+    dl1, dl2, dl3, dl4 = st.columns(4)
+    with dl1:
+        st.download_button(
+            label="🌐 Executive Report (.html / PDF)",
+            data=full_html,
+            file_name=f"Aegis_Report_{case_id}.html",
+            mime="text/html",
+            use_container_width=True,
+            key=f"{key_prefix}_dl_html",
+        )
+    with dl2:
+        st.download_button(
+            label="📝 Forensic Report (.md)",
+            data=full_md,
+            file_name=f"Aegis_Report_{case_id}.md",
+            mime="text/markdown",
+            use_container_width=True,
+            key=f"{key_prefix}_dl_md",
+        )
+    with dl3:
+        st.download_button(
+            label="📋 Playbook Runbook (.md)",
+            data=pb_md,
+            file_name=f"Aegis_Playbooks_{case_id}.md",
+            mime="text/markdown",
+            use_container_width=True,
+            key=f"{key_prefix}_dl_pb_md",
+        )
+    with dl4:
+        st.download_button(
+            label="📦 SIEM/SOAR Bundle (.json)",
+            data=full_json,
+            file_name=f"Aegis_Bundle_{case_id}.json",
+            mime="application/json",
+            use_container_width=True,
+            key=f"{key_prefix}_dl_json",
+        )
+
+    st.markdown("---")
+
+    # 3. Interactive Incident Response Playbooks
+    st.markdown(f"#### 🛡️ Active Incident Response Playbooks ({len(playbooks)} triggered)")
+    for pb_idx, pb in enumerate(playbooks):
+        prio = pb["priority"]
+        badge_cls = "badge-critical" if "P0" in prio else ("badge-high" if "P1" in prio else "badge-benign")
+        with st.expander(f"⚡ [{pb['playbook_id']}] {pb['title']} — {prio}", expanded=(pb_idx == 0)):
+            st.markdown(
+                f"<span class='{badge_cls}'>{prio}</span> "
+                f"**MITRE ATT&CK:** `{', '.join(pb['mitre_ids'])}` | "
+                f"**Affected:** {', '.join(f'`{e}`' for e in pb['affected_entities'])}",
+                unsafe_allow_html=True,
+            )
+            st.info(f"**Trigger Evidence:** {pb['trigger_summary']}")
+
+            p_cols = st.columns(2)
+            phase_map = [
+                ("1_preparation", "1. Preparation & Preservation"),
+                ("2_identification", "2. Identification & Scoping"),
+                ("3_containment", "3. Containment"),
+                ("4_eradication", "4. Eradication"),
+                ("5_recovery", "5. Recovery & Hardening"),
+            ]
+            for p_i, (p_key, p_title) in enumerate(phase_map):
+                target_col = p_cols[0] if p_i < 3 else p_cols[1]
+                with target_col:
+                    st.markdown(f"**{p_title}**")
+                    for s_i, step in enumerate(pb["phases"].get(p_key, [])):
+                        st.checkbox(step, key=f"{key_prefix}_{pb['playbook_id']}_{p_key}_{s_i}")
+
+            st.markdown("**Ready-to-Run Windows / PowerShell Containment Commands:**")
+            st.code(pb["containment_commands"], language="powershell")
+
+    with st.expander("👁️ Preview Full Markdown Investigation Report", expanded=False):
+        st.markdown(full_md)
 
 
 # ---------------------------------------------------------
@@ -607,7 +746,10 @@ with st.sidebar:
     )
     is_easy_mode = ui_mode.startswith("✨")
 
-    evtx_path = resolve_project_path("sample_data/evtx_sample.json")
+    evtx_paths: List[Path] = []
+    default_sample_evtx = resolve_project_path("sample_data/evtx_sample.json")
+    if default_sample_evtx and default_sample_evtx.exists():
+        evtx_paths = [default_sample_evtx]
     pslist_path = resolve_project_path("sample_data/volatility_pslist.json")
     malfind_path = resolve_project_path("sample_data/volatility_malfind.json")
     netscan_path = resolve_project_path("sample_data/volatility_netscan.json")
@@ -634,15 +776,16 @@ with st.sidebar:
         st.subheader("1. Choose What to Scan")
         easy_source = st.radio(
             "Evidence Source:",
-            ["🎯 Demo Attack Case", "📂 Scan a Local Folder", "📤 Upload a Log File"],
+            ["🎯 Demo Attack Case", "📂 Scan a Local Folder", "📤 Upload Log Files (Multi-EVTX)"],
             index=0,
         )
         if easy_source == "🎯 Demo Attack Case":
             st.success("Ready to scan built-in multi-stage intrusion sample (EVTX, Memory, Disk, Zimmerman & Autopsy).")
         elif easy_source == "📂 Scan a Local Folder":
-            easy_folder = st.text_input("Paste folder path:", value="E:\\Output", placeholder="e.g. E:\\Output or C:\\Cases\\Case01")
-            cf_dir = Path(easy_folder)
-            evtx_path = pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
+            easy_folder = st.text_input("Paste folder path:", value="G:\\Output", placeholder="e.g. G:\\Output or E:\\Output")
+            cf_dir = Path(easy_folder.strip().strip('"'))
+            evtx_paths = []
+            pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
             if cf_dir.exists() and cf_dir.is_dir():
                 found_e01 = list(cf_dir.rglob("*.E01")) + list(cf_dir.rglob("*.e01"))
                 if found_e01:
@@ -650,19 +793,7 @@ with st.sidebar:
                 found_mem = list(cf_dir.rglob("*.mem")) + list(cf_dir.rglob("*.raw")) + list(cf_dir.rglob("*.dmp"))
                 if found_mem:
                     mem_path = found_mem[0]
-                sysmon_evtx = list(cf_dir.rglob("*sysmon*.evtx"))
-                security_evtx = list(cf_dir.rglob("Security.evtx"))
-                if sysmon_evtx:
-                    sysmon_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                    evtx_path = sysmon_evtx[0]
-                elif security_evtx:
-                    security_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                    evtx_path = security_evtx[0]
-                else:
-                    all_evtx = list(cf_dir.rglob("*.evtx")) + list(cf_dir.rglob("*evtx*.json"))
-                    if all_evtx:
-                        all_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                        evtx_path = all_evtx[0]
+                evtx_paths = discover_evtx_files(cf_dir)
                 found_pslist = list(cf_dir.rglob("*pslist*.json"))
                 if found_pslist:
                     pslist_path = found_pslist[0]
@@ -681,21 +812,31 @@ with st.sidebar:
                 found_autopsy = list(cf_dir.rglob("*autopsy*.json")) + list(cf_dir.rglob("*autopsy*.db"))
                 if found_autopsy:
                     autopsy_path = found_autopsy[0]
-                discovered = sum(1 for x in (evtx_path, e01_path, mem_path, pslist_path, malfind_path, netscan_path, pecmd_path, amcache_path, autopsy_path) if x)
-                st.success(f"✓ Auto-discovered **{discovered}** forensic artifact(s) in `{cf_dir.name}`.")
+                extra_cnt = sum(1 for x in (e01_path, mem_path, pslist_path, malfind_path, netscan_path, pecmd_path, amcache_path, autopsy_path) if x)
+                st.success(f"✓ Auto-discovered **{len(evtx_paths)} EVTX log(s)** + **{extra_cnt} other artifact(s)** in `{cf_dir.name}`.")
+                if evtx_paths:
+                    st.caption("EVTX channels: " + ", ".join(p.name for p in evtx_paths[:5]) + ("..." if len(evtx_paths) > 5 else ""))
             else:
                 st.warning(f"Folder `{easy_folder}` not found. Enter a valid local folder path.")
-        elif easy_source == "📤 Upload a Log File":
-            evtx_path = pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
-            easy_up = st.file_uploader("Drop Windows Event Log (.evtx or .json):", type=["evtx", "json"], key="easy_up_evtx")
-            if easy_up:
-                evtx_path = uploads_dir / easy_up.name
-                with open(evtx_path, "wb") as f:
-                    f.write(easy_up.getbuffer())
-                st.success(f"✓ Ready to scan `{easy_up.name}`")
+        elif easy_source == "📤 Upload Log Files (Multi-EVTX)":
+            evtx_paths = []
+            pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
+            easy_ups = st.file_uploader(
+                "Drop one or multiple Windows Event Logs (.evtx or .json):",
+                type=["evtx", "json"],
+                accept_multiple_files=True,
+                key="easy_up_evtx",
+            )
+            if easy_ups:
+                for up in easy_ups:
+                    dest = uploads_dir / up.name
+                    with open(dest, "wb") as f:
+                        f.write(up.getbuffer())
+                    evtx_paths.append(dest)
+                st.success(f"✓ Ready to merge & scan **{len(evtx_paths)}** EVTX file(s).")
 
         st.markdown("---")
-        st.success("✅ **Production AI Stack Active**\n\nXGBoost 3.1.0 + Directed GNN + 351 MITRE ATT&CK RAG")
+        st.success("✅ **Production AI Stack Active**\n\nXGBoost 3.1.0 + Directed GNN + 351 MITRE ATT&CK RAG + IR Playbooks")
         run_btn = st.button("🔍 Scan & Analyze Now", type="primary", use_container_width=True)
     else:
         case_id_input = st.text_input("Investigative Case ID:", value=CONFIG.default_case_id)
@@ -710,17 +851,46 @@ with st.sidebar:
         if data_mode == "Multi-Stage Attack Sample":
             st.info("Loaded multi-source sample evidence: E01 Disk, .MEM Dump, Sysmon EVTX, Volatility 3, Eric Zimmerman (PECmd, Amcache), and Autopsy Case.")
         elif data_mode == "Upload Custom Artifacts (Drag & Drop)":
-            st.markdown("##### 📤 Drag & Drop Evidence Files:")
-            uploaded_evtx = st.file_uploader("1. Windows Sysmon / Security EVTX (.evtx or .json)", type=["json", "evtx"], key="up_evtx")
-            if uploaded_evtx:
-                evtx_path = uploads_dir / uploaded_evtx.name
-                with open(evtx_path, "wb") as f:
-                    f.write(uploaded_evtx.getbuffer())
+            # Reset all sample paths so custom investigations NEVER silently mix in sample_data!
+            evtx_paths = []
+            pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
+            st.info(
+                "💡 **Have a full case folder (like `G:\\Output`)?** Switch to **Specify Local Evidence Directory** "
+                "and enter `G:\\Output` to auto-load all EVTX logs, E01 disk, RAM dump, and Zimmerman files together!"
+            )
+            st.markdown("##### 1. Windows Event Logs (Single or Multiple .EVTX / .JSON)")
+            direct_evtx_lines = st.text_area(
+                "Local paths to .EVTX / .JSON (one path per line):",
+                key="direct_evtx_multi",
+                height=78,
+                placeholder="G:\\Output\\KAPE_Collect\\C\\Windows\\System32\\winevt\\logs\\Security.evtx\nG:\\Output\\KAPE_Collect\\C\\Windows\\System32\\winevt\\logs\\System.evtx",
+            )
+            if direct_evtx_lines:
+                for raw_line in direct_evtx_lines.splitlines():
+                    cand = Path(raw_line.strip().strip('"'))
+                    if cand.exists() and cand.is_file():
+                        evtx_paths.append(cand)
+                if evtx_paths:
+                    st.success(f"✓ Bound to **{len(evtx_paths)}** local EVTX file(s).")
+
+            uploaded_evtxs = st.file_uploader(
+                "Or drag & drop multiple EVTX files (.evtx or .json):",
+                type=["json", "evtx"],
+                accept_multiple_files=True,
+                key="up_evtx_multi",
+            )
+            if uploaded_evtxs:
+                for up in uploaded_evtxs:
+                    dest = uploads_dir / up.name
+                    with open(dest, "wb") as f:
+                        f.write(up.getbuffer())
+                    evtx_paths.append(dest)
+                st.success(f"✓ Staged **{len(uploaded_evtxs)}** uploaded EVTX file(s).")
 
             st.markdown("##### 2. Expert Witness Disk Image (.E01)")
-            direct_e01 = st.text_input("Local path to .E01 (instant, skips browser upload for large disks):", key="direct_e01", placeholder="e.g. E:\\Output\\Disk\\victime_disk.E01")
-            if direct_e01 and Path(direct_e01).exists():
-                e01_path = Path(direct_e01)
+            direct_e01 = st.text_input("Local path to .E01 (instant, skips browser upload for large disks):", key="direct_e01", placeholder="e.g. G:\\Output\\Disk\\victime_disk.E01")
+            if direct_e01 and Path(direct_e01.strip().strip('"')).exists():
+                e01_path = Path(direct_e01.strip().strip('"'))
                 st.success(f"✓ Bound to disk image: `{e01_path.name}` ({e01_path.stat().st_size / (1024**3):.2f} GB)")
             uploaded_e01 = st.file_uploader("Or browser upload .E01 (for smaller disks < 1GB):", type=["e01", "E01"], key="up_e01")
             if uploaded_e01:
@@ -730,9 +900,9 @@ with st.sidebar:
 
             st.markdown("##### 3. Volatile RAM Dump (.MEM / .RAW / .DMP)")
             st.info("💡 **For large RAM dumps (>1 GB):** Enter the direct file path below to bypass browser memory limits.")
-            direct_mem = st.text_input("Local path to .MEM (instant, recommended for >1GB dumps):", key="direct_mem", placeholder="e.g. E:\\Output\\RAM\\victime_ram.mem")
-            if direct_mem and Path(direct_mem).exists():
-                mem_path = Path(direct_mem)
+            direct_mem = st.text_input("Local path to .MEM (instant, recommended for >1GB dumps):", key="direct_mem", placeholder="e.g. G:\\Output\\RAM\\victime_ram.mem")
+            if direct_mem and Path(direct_mem.strip().strip('"')).exists():
+                mem_path = Path(direct_mem.strip().strip('"'))
                 st.success(f"✓ Bound to memory dump: `{mem_path.name}` ({mem_path.stat().st_size / (1024**3):.2f} GB)")
             uploaded_mem = st.file_uploader("Or browser upload .MEM (for smaller dumps < 1GB):", type=["mem", "raw", "dmp", "vmem"], key="up_mem")
             if uploaded_mem:
@@ -778,9 +948,10 @@ with st.sidebar:
                         f.write(uploaded_autopsy.getbuffer())
 
         elif data_mode == "Specify Local Evidence Directory":
-            custom_folder_input = st.text_input("Enter local folder path containing evidence files:", value="sample_data")
-            cf_dir = Path(custom_folder_input)
-            evtx_path = pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
+            custom_folder_input = st.text_input("Enter local folder path containing evidence files:", value="G:\\Output")
+            cf_dir = Path(custom_folder_input.strip().strip('"'))
+            evtx_paths = []
+            pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
             if cf_dir.exists() and cf_dir.is_dir():
                 st.success(f"Scanning directory: `{cf_dir.resolve()}`")
 
@@ -794,22 +965,16 @@ with st.sidebar:
                     mem_path = found_mem[0]
                     st.caption(f"✓ Found Memory Dump: `{mem_path.name}` ({mem_path.parent.name})")
 
-                sysmon_evtx = list(cf_dir.rglob("*sysmon*.evtx"))
-                security_evtx = list(cf_dir.rglob("Security.evtx"))
-                if sysmon_evtx:
-                    sysmon_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                    evtx_path = sysmon_evtx[0]
-                    st.caption(f"✓ Found Sysmon Telemetry: `{evtx_path.name}` ({evtx_path.parent.name})")
-                elif security_evtx:
-                    security_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                    evtx_path = security_evtx[0]
-                    st.caption(f"✓ Found Security Telemetry: `{evtx_path.name}` ({evtx_path.parent.name})")
-                else:
-                    all_evtx = list(cf_dir.rglob("*.evtx")) + list(cf_dir.rglob("*evtx*.json"))
-                    if all_evtx:
-                        all_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                        evtx_path = all_evtx[0]
-                        st.caption(f"✓ Found Event Telemetry: `{evtx_path.name}` ({evtx_path.parent.name})")
+                discovered_evtx = discover_evtx_files(cf_dir)
+                if discovered_evtx:
+                    evtx_map = {f"{p.name} ({p.stat().st_size / (1024*1024):.1f} MB)": p for p in discovered_evtx}
+                    selected_evtx_labels = st.multiselect(
+                        f"Discovered EVTX Files ({len(discovered_evtx)} high-value channels):",
+                        options=list(evtx_map.keys()),
+                        default=list(evtx_map.keys()),
+                        key="dir_evtx_multiselect",
+                    )
+                    evtx_paths = [evtx_map[lbl] for lbl in selected_evtx_labels]
 
                 found_pslist = list(cf_dir.rglob("*pslist*.json"))
                 if found_pslist:
@@ -898,7 +1063,7 @@ if run_btn or st.session_state.analysis_results is None:
 
         # 1. Forensic Integrity & Hashing (caches digests during registration)
         ledger = ForensicCustodyLedger(case_id=active_case_id)
-        evidence_list = [evtx_path, pslist_path, malfind_path, netscan_path, e01_path, mem_path, pecmd_path, amcache_path, autopsy_path]
+        evidence_list = list(evtx_paths) + [pslist_path, malfind_path, netscan_path, e01_path, mem_path, pecmd_path, amcache_path, autopsy_path]
         for ef in evidence_list:
             if ef and Path(ef).exists():
                 try:
@@ -909,16 +1074,33 @@ if run_btn or st.session_state.analysis_results is None:
         st.session_state.custody_ledger = ledger
         st.session_state.custody_audit = ledger.get_sealed_summary()
 
-        # 2. Telemetry Parsing
+        # 2. Multi-EVTX Telemetry Parsing
         events = []
-        if evtx_path and Path(evtx_path).exists():
-            try:
-                events = parse_evtx_telemetry(evtx_path)
-            except Exception as e:
-                st.error(f"EVTX Parsing Error ({Path(evtx_path).name}): {e}")
-                logger.error("EVTX parsing failed: %s", e)
+        evtx_summary: List[Dict[str, Any]] = []
+        if evtx_paths:
+            events, evtx_summary = parse_multiple_evtx(evtx_paths)
+        st.session_state.evtx_summary = evtx_summary
 
         mem_artifacts = parse_volatility_data(pslist_path, malfind_path, netscan_path)
+
+        # If no EVTX was provided but Volatility pslist processes exist, synthesize process events from RAM
+        if not events and mem_artifacts and mem_artifacts.processes:
+            events = [
+                ProcessCreationEvent(
+                    event_record_id=idx,
+                    event_id=4688,
+                    timestamp=p.create_time,
+                    pid=p.pid,
+                    ppid=p.ppid,
+                    image=p.image_name,
+                    image_name=Path(p.image_name).name,
+                    command_line=p.image_name,
+                    user="Memory/Volatility3",
+                    source_channel="Volatility3/windows.pslist",
+                )
+                for idx, p in enumerate(mem_artifacts.processes, start=1)
+            ]
+
         st.session_state.events = events
         st.session_state.mem_artifacts = mem_artifacts
 
@@ -936,7 +1118,8 @@ if run_btn or st.session_state.analysis_results is None:
         st.session_state.zimmerman_artifacts = zimmerman_artifacts
         st.session_state.autopsy_artifacts = autopsy_artifacts
         st.session_state.loaded_paths = {
-            "evtx": str(evtx_path) if evtx_path else None,
+            "evtx": str(evtx_paths[0]) if evtx_paths else None,
+            "evtx_all": [str(p) for p in evtx_paths],
             "e01": str(e01_path) if e01_path else None,
             "mem": str(mem_path) if mem_path else None,
             "pecmd": str(pecmd_path) if pecmd_path else None,
@@ -967,7 +1150,15 @@ if run_btn or st.session_state.analysis_results is None:
         )
         st.session_state.analysis_results = results
 
-        # 5. Pre-fit aligned SHAP XAI engine once per analysis run
+        # 5. Generate tailored NIST SP 800-61 Incident Response Playbooks
+        st.session_state.playbooks = PlaybookGenerator().generate_playbooks(
+            analysis_results=results,
+            memory_artifacts=mem_artifacts,
+            zimmerman_artifacts=zimmerman_artifacts,
+            autopsy_artifacts=autopsy_artifacts,
+        )
+
+        # 6. Pre-fit aligned SHAP XAI engine once per analysis run
         if len(results.get("df_features", [])) > 0 and len(results.get("y_scores_aligned", [])) > 0:
             xai_engine = ForensicXAI(results["df_features"])
             xai_engine.fit(results["df_features"], np.array(results["y_scores_aligned"]))
@@ -990,6 +1181,36 @@ st.caption(
     f"Case ID: **{results['case_id']}** | Standard: **CASE/UCO 2.0** | "
     f"Chain of Custody: **ISO/IEC 27037** | Pipeline Latency: **{results.get('analysis_latency_ms', 0.0):.1f} ms**"
 )
+
+# Clear active evidence source indicator so sample data is never confused with real evidence
+_lp = st.session_state.get("loaded_paths", {})
+_is_sample_evtx = bool(_lp.get("evtx") and "sample_data" in str(_lp.get("evtx")).replace("\\", "/"))
+_active_badges = []
+_evtx_all = _lp.get("evtx_all", [])
+if len(_evtx_all) > 1:
+    _active_badges.append(f"EVTX: `{len(_evtx_all)} files` ({Path(_evtx_all[0]).name}, ...)")
+elif _lp.get("evtx"):
+    _active_badges.append(f"EVTX: `{Path(_lp['evtx']).name}`")
+if _lp.get("e01"):
+    _active_badges.append(f"Disk: `{Path(_lp['e01']).name}`")
+if _lp.get("mem"):
+    _active_badges.append(f"RAM: `{Path(_lp['mem']).name}`")
+if _lp.get("amcache"):
+    _active_badges.append(f"Amcache: `{Path(_lp['amcache']).name}`")
+if _lp.get("pecmd"):
+    _active_badges.append(f"Prefetch: `{Path(_lp['pecmd']).name}`")
+
+if _is_sample_evtx:
+    st.info("🧪 **Active Data Source: Built-In Demo Sample** | " + " · ".join(_active_badges))
+elif _active_badges:
+    st.success("📂 **Active Data Source: Real Custom Evidence** | " + " · ".join(_active_badges))
+    if not _lp.get("evtx") and results["total_events"] == 0:
+        st.warning(
+            "⚠️ **No Windows Event Logs (`.evtx`) or Volatility JSONs were loaded yet.** "
+            "Your `.E01` disk header and `.MEM` image are bound in Tab 7 (`E01, .MEM, Autopsy & EZ Tools`), "
+            "where you can click **⚡ Run Volatility 3 Extraction on Bound .MEM** — OR switch to **Specify Local Evidence Directory** "
+            "(or **Easy Mode → Scan a Local Folder**) and enter **`G:\\Output`** to auto-load your machine's `Security.evtx`, Amcache, E01, and RAM together!"
+        )
 
 col_kpi1, col_kpi2, col_kpi3, col_kpi4, col_kpi5 = st.columns(5)
 with col_kpi1:
@@ -1026,8 +1247,9 @@ if is_easy_mode:
     else:
         st.success(f"🟢 **NO HIGH-SEVERITY THREATS DETECTED** — {results['total_events']} events scanned cleanly.")
 
-    easy_tab_verdict, easy_tab_map, easy_tab_malware, easy_tab_ask = st.tabs([
-        "🚨 Threat Verdict & Report",
+    easy_tab_verdict, easy_tab_playbooks, easy_tab_map, easy_tab_malware, easy_tab_ask = st.tabs([
+        "🚨 Threat Verdict",
+        "📋 Playbooks & Reports",
         "🌳 Attack Map & Why Flagged",
         "🧪 Static Malware Lab",
         "💬 Ask the AI Investigator",
@@ -1091,6 +1313,17 @@ if is_easy_mode:
             st.markdown("---")
             st.markdown(results["incident_narrative"])
 
+    with easy_tab_playbooks:
+        render_playbooks_and_reports_window(
+            key_prefix="easy_pb",
+            results=results,
+            custody_audit=custody_audit,
+            playbooks=st.session_state.get("playbooks", []),
+            evtx_summary=st.session_state.get("evtx_summary", []),
+            e01_summary=st.session_state.get("e01_summary"),
+            static_malware_report=st.session_state.get("static_malware_report"),
+        )
+
     with easy_tab_map:
         if not events_list or results.get("graph") is None:
             st.info("No process execution tree available for this scan.")
@@ -1150,9 +1383,9 @@ if is_easy_mode:
 
 
 # ---------------------------------------------------------
-# EXPERT MODE: Full 8-Tab Investigative Navigation
+# EXPERT MODE: Full 9-Tab Investigative Navigation
 # ---------------------------------------------------------
-tab_graph, tab_xai, tab_custody, tab_case, tab_copilot, tab_benchmarks, tab_e01_ez, tab_malware = st.tabs([
+tab_graph, tab_xai, tab_custody, tab_case, tab_copilot, tab_benchmarks, tab_e01_ez, tab_malware, tab_playbooks = st.tabs([
     "🌳 Process Execution DAG",
     "🔍 AI Explainability (SHAP XAI)",
     "🔒 Chain of Custody & Hash Ledger",
@@ -1161,6 +1394,7 @@ tab_graph, tab_xai, tab_custody, tab_case, tab_copilot, tab_benchmarks, tab_e01_
     "📊 Benchmarks & Report Export",
     "💾 E01, .MEM, Autopsy & EZ Tools",
     "🧪 Static Malware Analysis",
+    "📋 IR Playbooks & Reports",
 ])
 
 
@@ -1797,3 +2031,18 @@ with tab_e01_ez:
 # =========================================================
 with tab_malware:
     render_static_malware_window(key_prefix="expert_mal")
+
+
+# =========================================================
+# TAB 9: Incident Response Playbooks & Multi-Format Reports
+# =========================================================
+with tab_playbooks:
+    render_playbooks_and_reports_window(
+        key_prefix="expert_pb",
+        results=results,
+        custody_audit=custody_audit,
+        playbooks=st.session_state.get("playbooks", []),
+        evtx_summary=st.session_state.get("evtx_summary", []),
+        e01_summary=st.session_state.get("e01_summary"),
+        static_malware_report=st.session_state.get("static_malware_report"),
+    )

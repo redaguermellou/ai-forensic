@@ -21,7 +21,9 @@ from core.config import load_config, resolve_project_path, get_logger, suppress_
 from core.integrity import ForensicCustodyLedger
 from core.e01_parser import E01Parser
 from core.memory_engine import find_volatility_cli
-from parsers.evtx_parser import parse_evtx_telemetry
+from core.playbooks import PlaybookGenerator
+from core.report_generator import ForensicReportGenerator
+from parsers.evtx_parser import parse_evtx_telemetry, parse_multiple_evtx, discover_evtx_files
 from parsers.memory_parser import parse_volatility_data
 from parsers.zimmerman_parser import parse_zimmerman_data
 from parsers.autopsy_parser import parse_autopsy_data
@@ -117,29 +119,17 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     print(f"[*] Starting Aegis-DFIR Analysis for Case: {args.case_id}")
 
     # Auto-discover from root evidence directory if specified
+    evtx_paths = [Path(p) for p in (args.evtx or [])]
     if args.dir:
         root_dir = Path(args.dir)
         if not root_dir.exists():
             print(f"Error: Evidence directory {root_dir} not found.", file=sys.stderr)
             return 1
         print(f"[+] Scanning root evidence directory: {root_dir.resolve()}")
-        if not args.evtx:
-            sysmon_candidates = list(root_dir.rglob("*sysmon*.evtx"))
-            security_candidates = list(root_dir.rglob("Security.evtx"))
-            if sysmon_candidates:
-                sysmon_candidates.sort(key=lambda p: p.stat().st_size, reverse=True)
-                args.evtx = str(sysmon_candidates[0])
-                print(f"    - Discovered Sysmon Telemetry: {args.evtx}")
-            elif security_candidates:
-                security_candidates.sort(key=lambda p: p.stat().st_size, reverse=True)
-                args.evtx = str(security_candidates[0])
-                print(f"    - Discovered Security Telemetry (EID 4688): {args.evtx}")
-            else:
-                all_evtx = list(root_dir.rglob("*.evtx")) + list(root_dir.rglob("*evtx*.json"))
-                if all_evtx:
-                    all_evtx.sort(key=lambda p: p.stat().st_size, reverse=True)
-                    args.evtx = str(all_evtx[0])
-                    print(f"    - Discovered Event Telemetry: {args.evtx}")
+        if not evtx_paths:
+            evtx_paths = discover_evtx_files(root_dir)
+            for ep in evtx_paths:
+                print(f"    - Discovered EVTX Telemetry: {ep}")
         if not args.pslist:
             ps_c = list(root_dir.rglob("*pslist*.json"))
             if ps_c:
@@ -176,24 +166,20 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                 args.autopsy = str(aut_c[0])
                 print(f"    - Discovered Autopsy Artifact: {args.autopsy}")
 
-    if not args.evtx:
+    if not evtx_paths:
         print("Error: No EVTX file provided or discovered. Pass --evtx or --dir.", file=sys.stderr)
         return 1
 
-    evtx_path = Path(args.evtx)
-    if not evtx_path.exists():
-        print(f"Error: EVTX file {evtx_path} not found.", file=sys.stderr)
-        return 1
-
-    # 1. Custody sealing & telemetry ingestion
+    # 1. Custody sealing & multi-EVTX telemetry ingestion
     ledger = ForensicCustodyLedger(case_id=args.case_id)
-    for item in (args.evtx, args.pslist, args.malfind, args.netscan, args.amcache, args.pecmd, args.autopsy):
+    for item in [*evtx_paths, args.pslist, args.malfind, args.netscan, args.amcache, args.pecmd, args.autopsy]:
         if item and Path(item).exists():
             ledger.register_evidence(item)
     ledger.seal_manifest()
+    custody_audit = ledger.get_sealed_summary()
 
-    events = parse_evtx_telemetry(evtx_path)
-    print(f"[+] Ingested {len(events)} process creation events.")
+    events, evtx_summary = parse_multiple_evtx(evtx_paths)
+    print(f"[+] Ingested {len(events)} unified forensic events across {len(evtx_paths)} EVTX file(s).")
 
     mem_artifacts = parse_volatility_data(args.pslist, args.malfind, args.netscan)
     print(
@@ -261,33 +247,59 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         print(f"    Command: {ev['command_line'][:70]}")
         print(f"    EventRecordID: {ev['event_record_id']} | Offset: {ev['physical_offset']}")
 
-    # 4. Save JSON results
+    # 4. Generate IR Playbooks & Export Reports
+    pb_gen = PlaybookGenerator()
+    rep_gen = ForensicReportGenerator()
+    playbooks = pb_gen.generate_playbooks(
+        analysis_results=results,
+        memory_artifacts=mem_artifacts,
+        zimmerman_artifacts=zimmerman_artifacts,
+        autopsy_artifacts=autopsy_artifacts,
+    )
+    print(f"[+] Generated {len(playbooks)} NIST SP 800-61 IR Playbook(s): {', '.join(p['playbook_id'] for p in playbooks)}")
+
     out_path = Path(args.output)
-    clean_results = {
-        "case_id": results["case_id"],
-        "total_events": results["total_events"],
-        "critical_alerts": results["critical_alerts"],
-        "high_alerts": results["high_alerts"],
-        "medium_alerts": results.get("medium_alerts", 0),
-        "benign_events": results.get("benign_events", 0),
-        "analysis_latency_ms": results.get("analysis_latency_ms", 0.0),
-        "model_metadata": results.get("model_metadata", {}),
-        "mitre_tactics": results["mitre_tactics"],
-        "rag_techniques": [
-            {"technique_id": r["technique_id"], "name": r["name"], "tactics": r["tactics"]}
-            for r in results.get("rag_techniques", [])
-        ],
-        "incident_narrative": results["incident_narrative"],
-        "top_threats": results["events"][:15],
-    }
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(clean_results, f, indent=2)
+    out_path.write_text(
+        rep_gen.build_json_package(
+            results=results,
+            custody_audit=custody_audit,
+            playbooks=playbooks,
+            evtx_summary=evtx_summary,
+        ),
+        encoding="utf-8",
+    )
     print(f"\n[+] Full JSON analysis exported to: {out_path.resolve()}")
 
     if args.report_md:
         md_path = Path(args.report_md)
-        md_path.write_text(results["incident_narrative"], encoding="utf-8")
-        print(f"[+] Markdown incident narrative exported to: {md_path.resolve()}")
+        md_path.write_text(
+            rep_gen.build_markdown_report(
+                results=results,
+                custody_audit=custody_audit,
+                playbooks=playbooks,
+                evtx_summary=evtx_summary,
+            ),
+            encoding="utf-8",
+        )
+        print(f"[+] Full Markdown forensic report exported to: {md_path.resolve()}")
+
+    if args.report_html:
+        html_path = Path(args.report_html)
+        html_path.write_text(
+            rep_gen.build_html_report(
+                results=results,
+                custody_audit=custody_audit,
+                playbooks=playbooks,
+                evtx_summary=evtx_summary,
+            ),
+            encoding="utf-8",
+        )
+        print(f"[+] Executive HTML report exported to: {html_path.resolve()}")
+
+    if args.playbook_md:
+        pb_path = Path(args.playbook_md)
+        pb_path.write_text(pb_gen.export_playbooks_markdown(args.case_id, playbooks), encoding="utf-8")
+        print(f"[+] IR Playbook Runbook exported to: {pb_path.resolve()}")
 
     return 0
 
@@ -303,7 +315,7 @@ def main() -> None:
     # 1. 'analyze' command
     analyze_parser = subparsers.add_parser("analyze", help="Run full multi-stage AI forensic analysis")
     analyze_parser.add_argument("--dir", help="Root evidence directory to auto-discover all artifacts (e.g. E:\\Output)")
-    analyze_parser.add_argument("--evtx", help="Path to Windows Sysmon / Security EVTX (.evtx or .json)")
+    analyze_parser.add_argument("--evtx", nargs="+", help="One or more paths to Windows EVTX / JSON files")
     analyze_parser.add_argument("--e01", help="Path to Expert Witness E01 disk image")
     analyze_parser.add_argument("--mem", help="Path to RAM dump (.mem, .raw, .dmp)")
     analyze_parser.add_argument("--amcache", help="Path to Eric Zimmerman AmcacheParser CSV")
@@ -319,7 +331,9 @@ def main() -> None:
     analyze_parser.add_argument("--llm-model", default=config.llm_model_name, help="Local LLM model name")
     analyze_parser.add_argument("--case-id", default="CASE-2026-CLI-001", help="Investigative Case ID")
     analyze_parser.add_argument("--output", default="incident_analysis.json", help="Path to output JSON summary")
-    analyze_parser.add_argument("--report-md", help="Optional path to export Markdown incident narrative")
+    analyze_parser.add_argument("--report-md", help="Optional path to export full Markdown forensic report")
+    analyze_parser.add_argument("--report-html", help="Optional path to export styled executive HTML report")
+    analyze_parser.add_argument("--playbook-md", help="Optional path to export NIST SP 800-61 IR Playbook runbook (.md)")
     analyze_parser.add_argument("--export-case", help="Path to export CASE/UCO 2.0 JSON-LD bundle")
 
     # 2. 'verify' command
