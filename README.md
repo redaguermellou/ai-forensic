@@ -101,11 +101,26 @@ ai_forensic/
 
 ---
 
-## 4. Quickstart & Production Deployment
+## 4. Quickstart & Easy Install
 
-### 4.1 Local Installation
+### ⚡ 1-Click Easy Install (Recommended)
+
+**Windows:**
+1. Clone the repository and double-click **`install.bat`** (auto-detects Python 3.10+, creates `.venv`, installs all dependencies, and verifies all AI models).
+2. Double-click **`start.bat`** anytime to launch the dashboard at `http://localhost:8501`.
+
+**Linux / macOS:**
+```bash
+chmod +x install.sh start.sh
+./install.sh
+./start.sh
+```
+
+**Manual / Editable Package Install:**
 ```bash
 pip install -r requirements.txt
+# Or install as a package with the `aegis-dfir` CLI command:
+pip install -e .
 ```
 
 ### 4.2 Production Health Check

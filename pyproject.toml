@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegis-dfir"
+version = "2.1.0"
+description = "Production Multi-Stage AI Platform for Digital Forensics & Incident Response (DFIR)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "streamlit>=1.30.0",
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "scikit-learn>=1.3.0",
+    "joblib>=1.3.0",
+    "plotly>=5.18.0",
+    "networkx>=3.1",
+    "shap>=0.44.0",
+    "pydantic>=2.5.0",
+    "blake3>=0.4.0",
+    "requests>=2.31.0",
+    "pytest>=8.0.0",
+    "python-evtx>=0.8.0",
+    "xgboost==3.1.0",
+    "torch>=2.0.0",
+]
+
+[project.scripts]
+aegis-dfir = "cli:main"
+
+[tool.setuptools.packages.find]
+include = ["core*", "parsers*", "features*", "models*", "explainability*", "ontology*"]
