@@ -16,6 +16,10 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
+from core.config import get_logger
+
+logger = get_logger("aegis_dfir.xai")
+
 try:
     import shap
     HAS_SHAP = True
@@ -33,7 +37,7 @@ class ForensicXAI:
         self.background_data = background_data
         self.explainer: Optional[Any] = None
         self.surrogate_model: Optional[RandomForestRegressor] = None
-        self.feature_names: List[str] = []
+        self.feature_names: List[str] = list(background_data.columns) if background_data is not None else []
 
     def fit(self, X: pd.DataFrame, y_scores: Optional[np.ndarray] = None):
         """
@@ -44,7 +48,7 @@ class ForensicXAI:
         self.feature_names = list(X.columns)
 
         # Train a surrogate tree model if y_scores are provided
-        if y_scores is not None:
+        if y_scores is not None and len(X) > 0:
             self.surrogate_model = RandomForestRegressor(n_estimators=50, max_depth=6, random_state=42, n_jobs=1)
             self.surrogate_model.fit(X, y_scores)
 
@@ -52,7 +56,7 @@ class ForensicXAI:
                 try:
                     self.explainer = shap.TreeExplainer(self.surrogate_model)
                 except Exception as e:
-                    print(f"[XAI] shap.TreeExplainer notice: {e}. Fallback to surrogate tree attribution.")
+                    logger.warning("shap.TreeExplainer fallback engaged: %s", e)
 
     def explain_instance(
         self,
@@ -64,6 +68,12 @@ class ForensicXAI:
         Generates feature attribution for a single process alert.
         Links feature values and Shapley weights to raw forensic evidence.
         """
+        if not self.feature_names:
+            if isinstance(row_vector, pd.Series):
+                self.feature_names = list(row_vector.index)
+            elif self.background_data is not None:
+                self.feature_names = list(self.background_data.columns)
+
         if isinstance(row_vector, pd.Series):
             df_instance = pd.DataFrame([row_vector])
         else:
@@ -98,7 +108,7 @@ class ForensicXAI:
                         "abs_contribution": float(abs(sv)),
                     })
             except Exception as e:
-                print(f"[XAI] SHAP computation error: {e}. Engaging surrogate attribution.")
+                logger.warning("SHAP computation error, engaging surrogate attribution: %s", e)
                 feature_contributions = []
 
         # Method 2: High-Fidelity Surrogate Tree Attribution Fallback
@@ -171,21 +181,32 @@ class ForensicXAI:
 
     def _link_to_evidence(self, feature_name: str, value: float, bp: Dict[str, Any]) -> str:
         """Constructs legally traceable forensic explanation for a feature value."""
-        if feature_name == "cmdline_entropy":
+        if feature_name in ("cmdline_entropy", "shannon_entropy"):
             return f"Shannon entropy {value:.2f} in CommandLine: '{bp.get('command_line', '')[:45]}...'"
-        elif feature_name == "is_typosquat":
-            return f"Typosquatting detected: image '{bp.get('image_name')}' vs legitimate '{bp.get('closest_legitimate_binary', 'svchost.exe')}'"
-        elif feature_name == "rwx_pages_count" or feature_name == "has_memory_injection":
-            return f"Volatile RAM injection: VAD page at {bp.get('physical_offset', '0x0')} flagged with PAGE_EXECUTE_READWRITE"
-        elif feature_name == "is_unusual_parent":
-            return f"Lineage anomaly: parent '{bp.get('parent_image')}' spawned interpreter '{bp.get('image_name')}'"
+        elif feature_name in ("is_typosquat", "levenshtein_dist", "typosquat_min_dist"):
+            return (
+                f"Binary name distance ({value:.0f}): image '{bp.get('image_name')}' "
+                f"vs closest canonical binary '{bp.get('closest_legitimate_binary', 'svchost.exe')}'"
+            )
+        elif feature_name in ("rwx_pages_count", "has_memory_injection", "is_rwx_memory"):
+            return f"Volatile RAM injection indicator ({value:.0f}): VAD offset {bp.get('physical_offset', 'N/A')} (PAGE_EXECUTE_READWRITE)"
+        elif feature_name in ("is_unusual_parent", "abnormal_parent"):
+            return f"Lineage anomaly: parent '{bp.get('parent_image') or 'Unknown'}' spawned '{bp.get('image_name')}'"
+        elif feature_name == "is_lolbin":
+            return f"Living-off-the-Land Binary (LOLBin) indicator ({int(value)}): '{bp.get('image_name')}'"
+        elif feature_name == "is_encoded_flag":
+            return f"Encoded/obfuscated execution flag ({int(value)}) in CommandLine"
+        elif feature_name == "special_char_ratio":
+            return f"CommandLine non-alphanumeric ratio {value:.2f} (obfuscation/escape density)"
+        elif feature_name in ("cmd_length", "cmdline_length"):
+            return f"CommandLine length {int(value)} chars in EventRecordID {bp.get('event_record_id')}"
         elif feature_name == "suspicious_keyword_count":
             return f"{int(value)} suspicious LOLBin arguments (-enc, -w hidden, or bypass) found in CommandLine"
         elif feature_name == "is_path_anomalous":
             return f"Execution path anomaly: binary executed from temporary/untrusted directory '{bp.get('image', '')}'"
         elif feature_name == "network_socket_count":
             return f"Active network beaconing: owner process opened {int(value)} outbound sockets (netscan)"
-        elif feature_name == "temporal_delta_sec":
+        elif feature_name in ("temporal_delta_sec", "delta_t_sec"):
             return f"Temporal execution delta: child process spawned {value:.1f}s following parent launch"
         elif feature_name == "prefetch_is_rare":
             return f"Eric Zimmerman PECmd Prefetch anomaly: newly executed binary (RunCount={bp.get('prefetch_run_count')})"

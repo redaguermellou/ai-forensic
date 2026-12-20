@@ -15,17 +15,20 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from parsers.memory_parser import MemoryArtifactCollection, MemoryParser
+from core.config import get_logger
 
-# Path to installed vol.exe executable
-VOLATILITY_CLI_PATHS = [
-    Path(sys.prefix) / "Scripts" / "vol.exe",
-    Path(r"C:\Users\redag\AppData\Local\Python\pythoncore-3.14-64\Scripts\vol.exe"),
-]
+logger = get_logger("aegis_dfir.memory_engine")
 
 
 def find_volatility_cli() -> Optional[Path]:
-    """Locates the Volatility 3 executable on the system."""
-    for p in VOLATILITY_CLI_PATHS:
+    """Locates the Volatility 3 executable dynamically on the system."""
+    candidates = [
+        Path(sys.executable).resolve().parent / "Scripts" / "vol.exe",
+        Path(sys.executable).resolve().parent / "vol",
+        Path(sys.prefix) / "Scripts" / "vol.exe",
+        Path(sys.prefix) / "bin" / "vol",
+    ]
+    for p in candidates:
         if p.exists():
             return p
     which_path = shutil.which("vol.exe") or shutil.which("vol")
@@ -116,7 +119,7 @@ class VolatilityMemoryEngine:
                 json.dump(pslist_data, f, indent=2)
             parser.load_pslist(pslist_data)
         except Exception as e:
-            print(f"[MemoryEngine] pslist notice: {e}")
+            logger.warning("Volatility pslist extraction notice: %s", e)
 
         # Run windows.malfind
         try:
@@ -126,7 +129,7 @@ class VolatilityMemoryEngine:
                 json.dump(malfind_data, f, indent=2)
             parser.load_malfind(malfind_data)
         except Exception as e:
-            print(f"[MemoryEngine] malfind notice: {e}")
+            logger.warning("Volatility malfind extraction notice: %s", e)
 
         # Run windows.netscan
         try:
@@ -136,7 +139,7 @@ class VolatilityMemoryEngine:
                 json.dump(netscan_data, f, indent=2)
             parser.load_netscan(netscan_data)
         except Exception as e:
-            print(f"[MemoryEngine] netscan notice: {e}")
+            logger.warning("Volatility netscan extraction notice: %s", e)
 
         return parser.artifacts
 

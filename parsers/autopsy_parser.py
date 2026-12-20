@@ -11,6 +11,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
+from core.config import get_logger
+
+logger = get_logger("aegis_dfir.autopsy_parser")
 
 
 class AutopsyArtifact(BaseModel):
@@ -85,7 +88,7 @@ class AutopsyParser:
             with open(p, "rb") as f:
                 magic = f.read(16)
             if magic != b"SQLite format 3\x00":
-                print(f"[AutopsyParser] Notice: `{p.name}` is not a valid SQLite database (skipped).")
+                logger.info("Skipping non-SQLite file: %s", p.name)
                 return self.report
         except Exception:
             return self.report
@@ -115,7 +118,7 @@ class AutopsyParser:
                 artifacts.append(art)
             self.report.artifacts = artifacts
         except (sqlite3.DatabaseError, sqlite3.OperationalError, Exception) as e:
-            print(f"[AutopsyParser] SQLite notice for `{p.name}`: {e}")
+            logger.warning("SQLite notice for %s: %s", p.name, e)
         finally:
             if conn:
                 try:
@@ -137,7 +140,7 @@ def parse_autopsy_data(report_path: Optional[Union[str, Path]] = None) -> Autops
             else:
                 return parser.load_json_report(p)
         except Exception as e:
-            print(f"[AutopsyParser] Notice while parsing {p.name}: {e}")
+            logger.warning("Notice while parsing %s: %s", p.name, e)
             return parser.report
     return parser.report
 
