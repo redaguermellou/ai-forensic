@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aegis-DFIR | Forensic Triage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-name">AEGIS-DFIR</span>
+        <span class="brand-badge">AIR-GAPPED</span>
+      </div>
+      <div class="case-meta" id="case-meta">Loading case...</div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-secondary" id="btn-demo">Demo Case</button>
+      <button class="btn btn-secondary" id="btn-toggle-folder">Scan Folder</button>
+      <label class="btn btn-primary" for="evtx-upload-input">Upload Logs</label>
+      <input type="file" id="evtx-upload-input" accept=".evtx,.json" multiple hidden />
+    </div>
+  </header>
+
+  <div class="folder-bar hidden" id="folder-bar">
+    <input type="text" id="folder-path-input" value="G:\Output" placeholder="Enter local evidence folder path (e.g. G:\Output)" />
+    <button class="btn btn-primary" id="btn-run-folder">Run Scan</button>
+    <button class="btn btn-ghost" id="btn-close-folder">Cancel</button>
+  </div>
+
+  <div class="loading-bar hidden" id="loading-bar">
+    <span class="spinner"></span>
+    <span id="loading-text">Running forensic analysis pipeline...</span>
+  </div>
+
+  <main class="container">
+    <nav class="tabs" id="main-tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="tree">Attack Tree</button>
+      <button class="tab" data-tab="playbooks">Playbooks &amp; Reports</button>
+      <button class="tab" data-tab="malware">Malware Lab</button>
+      <button class="tab" data-tab="copilot">Ask AI</button>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section class="panel active" id="panel-overview">
+      <div class="verdict-banner" id="verdict-banner"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Events Scanned</div>
+          <div class="kpi-value" id="kpi-events">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Critical Alerts</div>
+          <div class="kpi-value text-critical" id="kpi-critical">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">High-Risk Alerts</div>
+          <div class="kpi-value text-high" id="kpi-high">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Memory Injections</div>
+          <div class="kpi-value" id="kpi-mem">0</div>
+        </div>
+      </div>
+
+      <div class="split-layout">
+        <div class="card">
+          <div class="card-header">
+            <h2>Flagged Processes</h2>
+            <span class="hint">Click any row to inspect command line and AI reasons</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Severity</th>
+                  <th>Risk</th>
+                  <th>Process</th>
+                  <th>PID</th>
+                  <th>Command Line</th>
+                </tr>
+              </thead>
+              <tbody id="events-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="inspector-card">
+          <div class="card-header">
+            <h2>Process Inspector</h2>
+            <span class="mono-sm" id="inspector-pid">Select a process</span>
+          </div>
+          <div id="inspector-body" class="inspector-body">
+            <p class="muted">Select a process from the table to view its command line, forensic back-pointers, and SHAP feature attribution.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ATTACK TREE -->
+    <section class="panel" id="panel-tree">
+      <div class="card">
+        <div class="card-header">
+          <h2>Process Execution Graph</h2>
+          <div class="legend">
+            <span class="dot critical"></span> Critical
+            <span class="dot high"></span> High
+            <span class="dot medium"></span> Medium
+            <span class="dot benign"></span> Normal
+          </div>
+        </div>
+        <div class="graph-wrap" id="graph-wrap">
+          <svg id="dag-svg" width="100%" height="520"></svg>
+        </div>
+        <div class="graph-detail" id="graph-detail">
+          <span class="muted">Click any node in the graph to inspect its process details.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PLAYBOOKS & REPORTS -->
+    <section class="panel" id="panel-playbooks">
+      <div class="card mb-16">
+        <div class="card-header">
+          <h2>Export Investigation Reports</h2>
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-primary" href="/api/report/html" target="_blank">Executive Report (HTML / Print PDF)</a>
+          <a class="btn btn-secondary" href="/api/report/md">Forensic Report (.md)</a>
+          <a class="btn btn-secondary" href="/api/report/playbooks_md">Playbook Runbook (.md)</a>
+          <a class="btn btn-secondary" href="/api/report/json">SIEM / SOAR Bundle (.json)</a>
+        </div>
+      </div>
+
+      <div id="playbooks-list" class="stack"></div>
+    </section>
+
+    <!-- TAB 4: STATIC MALWARE LAB -->
+    <section class="panel" id="panel-malware">
+      <div class="card mb-16">
+        <div class="card-header">
+          <h2>Static Malware Analysis (Zero-Execution)</h2>
+        </div>
+        <div class="malware-controls">
+          <label class="btn btn-primary" for="malware-upload-input">Upload File to Inspect</label>
+          <input type="file" id="malware-upload-input" hidden />
+          <input type="text" id="malware-path-input" placeholder="Or enter local file path (e.g. C:\evidence\sample.exe)" />
+          <button class="btn btn-secondary" id="btn-malware-path">Analyze Path</button>
+          <button class="btn btn-ghost" id="btn-malware-demo">Load Test Sample</button>
+        </div>
+      </div>
+      <div id="malware-result"></div>
+    </section>
+
+    <!-- TAB 5: ASK AI -->
+    <section class="panel" id="panel-copilot">
+      <div class="card">
+        <div class="card-header">
+          <h2>Ask the Forensic Investigator</h2>
+          <span class="hint">Backed by 351 MITRE ATT&amp;CK RAG techniques + active case telemetry</span>
+        </div>
+        <div class="quick-prompts">
+          <button class="chip" data-q="What are the top threats in this case?">Top threats</button>
+          <button class="chip" data-q="Was wevtutil or event log clearing detected?">Log tampering?</button>
+          <button class="chip" data-q="Were any volatile memory RWX injections or network C2 sockets found?">Memory injections &amp; C2?</button>
+          <button class="chip" data-q="Show suspicious Amcache and Prefetch findings">Amcache &amp; Prefetch</button>
+        </div>
+        <div class="copilot-input-row">
+          <input type="text" id="copilot-input" placeholder="Ask a question about this case (e.g. Explain PID 4112)..." />
+          <button class="btn btn-primary" id="btn-copilot-ask">Ask</button>
+        </div>
+        <div class="copilot-answer" id="copilot-answer">
+          <p class="muted">Select a quick question above or type your own question.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

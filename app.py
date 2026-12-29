@@ -51,74 +51,236 @@ CONFIG = load_config()
 # Streamlit Page Configuration & Enterprise Styling
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="Aegis-DFIR | Multi-Stage AI Forensic Platform",
-    page_icon="🛡️",
+    page_title="Aegis-DFIR | Forensic Triage Workstation",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 st.markdown("""
 <style>
-    .reportview-container {
-        background: #0e1117;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    code, pre, .stCode, [data-testid="stMetricValue"] {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace !important;
+    }
+
+    /* Tighten main canvas padding */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2.5rem;
+        max-width: 1480px;
+    }
+
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {
+        background-color: #0d1118;
+        border-right: 1px solid #1e2633;
     }
     .brand-header {
         display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 4px;
-    }
-    .metric-card {
-        background: linear-gradient(135deg, #1e2638 0%, #111827 100%);
-        border: 1px solid #374151;
-        border-radius: 8px;
-        padding: 16px;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 4px 0 8px 0;
+        border-bottom: 1px solid #1e2633;
         margin-bottom: 12px;
     }
-    .badge-critical {
-        background-color: #ef4444;
-        color: white;
-        padding: 4px 8px;
+    .brand-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #f0f6fc;
+    }
+    .brand-tag {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.68rem;
+        color: #38bdf8;
+        background: rgba(56, 189, 248, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        padding: 2px 6px;
+        border-radius: 3px;
+    }
+
+    /* Top workstation header bar */
+    .dfir-topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid #1e2633;
+    }
+    .dfir-title {
+        font-size: 1.4rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #f0f6fc;
+        margin: 0;
+    }
+    .dfir-meta {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.76rem;
+        color: #8b949e;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+    }
+    .dfir-meta span strong {
+        color: #c9d1d9;
+        font-weight: 500;
+    }
+
+    /* Source & Verdict status strips */
+    .dfir-strip {
+        background: #11161f;
+        border: 1px solid #1e2633;
+        border-left: 3px solid #38bdf8;
         border-radius: 4px;
+        padding: 8px 14px;
+        font-size: 0.82rem;
+        color: #c9d1d9;
+        margin-bottom: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+    }
+    .dfir-strip-label {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #38bdf8;
         font-weight: 600;
-        font-size: 12px;
+    }
+    .dfir-verdict {
+        background: #11161f;
+        border: 1px solid #1e2633;
+        border-radius: 4px;
+        padding: 10px 14px;
+        font-size: 0.88rem;
+        color: #e6edf3;
+        margin: 10px 0 14px 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .dfir-verdict.critical { border-left: 4px solid #ef4444; background: rgba(239, 68, 68, 0.06); }
+    .dfir-verdict.high     { border-left: 4px solid #f97316; background: rgba(249, 115, 22, 0.06); }
+    .dfir-verdict.medium   { border-left: 4px solid #eab308; background: rgba(234, 179, 8, 0.06); }
+    .dfir-verdict.clean    { border-left: 4px solid #10b981; background: rgba(16, 185, 129, 0.06); }
+
+    .verdict-pill {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        padding: 2px 8px;
+        border-radius: 3px;
+        text-transform: uppercase;
+    }
+    .verdict-pill.critical { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .verdict-pill.high     { background: rgba(249, 115, 22, 0.18); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .verdict-pill.medium   { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.4); }
+    .verdict-pill.clean    { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+
+    /* KPI metric cards */
+    [data-testid="stMetric"] {
+        background: #11161f;
+        border: 1px solid #1e2633;
+        border-radius: 4px;
+        padding: 12px 14px;
+    }
+    [data-testid="stMetricLabel"] {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #8b949e;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.55rem;
+        font-weight: 600;
+        color: #f0f6fc;
+    }
+
+    /* Flat, sharp tab bar */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 2px;
+        border-bottom: 1px solid #1e2633;
+        padding-bottom: 0;
+    }
+    .stTabs [data-baseweb="tab"] {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        padding: 8px 14px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        color: #8b949e;
+    }
+    .stTabs [aria-selected="true"] {
+        color: #38bdf8 !important;
+        border-bottom: 2px solid #38bdf8 !important;
+        background: rgba(56, 189, 248, 0.04) !important;
+    }
+
+    /* Subtle badges for inline HTML */
+    .metric-card {
+        background: #11161f;
+        border: 1px solid #1e2633;
+        border-radius: 4px;
+        padding: 14px;
+        margin-bottom: 10px;
+    }
+    .badge-critical {
+        background: rgba(239, 68, 68, 0.16);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        padding: 2px 7px;
+        border-radius: 3px;
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 600;
+        font-size: 11px;
         display: inline-block;
-        margin-bottom: 4px;
     }
     .badge-high {
-        background-color: #f97316;
-        color: white;
-        padding: 4px 8px;
-        border-radius: 4px;
+        background: rgba(249, 115, 22, 0.16);
+        color: #fdba74;
+        border: 1px solid rgba(249, 115, 22, 0.4);
+        padding: 2px 7px;
+        border-radius: 3px;
+        font-family: 'JetBrains Mono', monospace;
         font-weight: 600;
-        font-size: 12px;
+        font-size: 11px;
         display: inline-block;
     }
     .badge-medium {
-        background-color: #eab308;
-        color: black;
-        padding: 4px 8px;
-        border-radius: 4px;
+        background: rgba(234, 179, 8, 0.16);
+        color: #fde047;
+        border: 1px solid rgba(234, 179, 8, 0.4);
+        padding: 2px 7px;
+        border-radius: 3px;
+        font-family: 'JetBrains Mono', monospace;
         font-weight: 600;
-        font-size: 12px;
+        font-size: 11px;
         display: inline-block;
     }
     .badge-benign {
-        background-color: #10b981;
-        color: white;
-        padding: 4px 8px;
-        border-radius: 4px;
+        background: rgba(16, 185, 129, 0.16);
+        color: #6ee7b7;
+        border: 1px solid rgba(16, 185, 129, 0.4);
+        padding: 2px 7px;
+        border-radius: 3px;
+        font-family: 'JetBrains Mono', monospace;
         font-weight: 600;
-        font-size: 12px;
+        font-size: 11px;
         display: inline-block;
-    }
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
-    }
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 4px 4px 0 0;
-        padding: 10px 16px;
-        font-weight: 600;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -186,7 +348,7 @@ def render_playbooks_and_reports_window(
     rep_gen = ForensicReportGenerator()
     case_id = results.get("case_id", "CASE-DFIR")
 
-    st.subheader("📋 Incident Response Playbooks & Executive Report Studio")
+    st.subheader("Incident Response Playbooks & Report Studio")
     st.caption(
         "Automated NIST SP 800-61 (PICERL) response playbooks pre-filled with real case PIDs/IOCs, "
         "plus standalone HTML (Print-to-PDF), Markdown, and JSON investigation reports."
@@ -194,11 +356,11 @@ def render_playbooks_and_reports_window(
 
     # 1. Multi-EVTX Ingestion Summary
     if evtx_summary:
-        with st.expander(f"📂 Ingested EVTX Telemetry Sources ({len(evtx_summary)} file(s))", expanded=False):
+        with st.expander(f"Ingested EVTX Telemetry Sources ({len(evtx_summary)} file(s))", expanded=False):
             st.dataframe(pd.DataFrame(evtx_summary), use_container_width=True, hide_index=True)
 
     # 2. One-Click Executive Report Export Bar
-    st.markdown("#### 📑 Generate & Download Full Investigation Report")
+    st.markdown("#### Generate & Download Investigation Reports")
     full_md = rep_gen.build_markdown_report(
         results=results,
         custody_audit=custody_audit,
@@ -226,7 +388,7 @@ def render_playbooks_and_reports_window(
     dl1, dl2, dl3, dl4 = st.columns(4)
     with dl1:
         st.download_button(
-            label="🌐 Executive Report (.html / PDF)",
+            label="Executive Report (.html / PDF)",
             data=full_html,
             file_name=f"Aegis_Report_{case_id}.html",
             mime="text/html",
@@ -235,7 +397,7 @@ def render_playbooks_and_reports_window(
         )
     with dl2:
         st.download_button(
-            label="📝 Forensic Report (.md)",
+            label="Forensic Report (.md)",
             data=full_md,
             file_name=f"Aegis_Report_{case_id}.md",
             mime="text/markdown",
@@ -244,7 +406,7 @@ def render_playbooks_and_reports_window(
         )
     with dl3:
         st.download_button(
-            label="📋 Playbook Runbook (.md)",
+            label="Playbook Runbook (.md)",
             data=pb_md,
             file_name=f"Aegis_Playbooks_{case_id}.md",
             mime="text/markdown",
@@ -253,7 +415,7 @@ def render_playbooks_and_reports_window(
         )
     with dl4:
         st.download_button(
-            label="📦 SIEM/SOAR Bundle (.json)",
+            label="SIEM/SOAR Bundle (.json)",
             data=full_json,
             file_name=f"Aegis_Bundle_{case_id}.json",
             mime="application/json",
@@ -264,11 +426,11 @@ def render_playbooks_and_reports_window(
     st.markdown("---")
 
     # 3. Interactive Incident Response Playbooks
-    st.markdown(f"#### 🛡️ Active Incident Response Playbooks ({len(playbooks)} triggered)")
+    st.markdown(f"#### Active Incident Response Playbooks ({len(playbooks)} triggered)")
     for pb_idx, pb in enumerate(playbooks):
         prio = pb["priority"]
         badge_cls = "badge-critical" if "P0" in prio else ("badge-high" if "P1" in prio else "badge-benign")
-        with st.expander(f"⚡ [{pb['playbook_id']}] {pb['title']} — {prio}", expanded=(pb_idx == 0)):
+        with st.expander(f"[{pb['playbook_id']}] {pb['title']} — {prio}", expanded=(pb_idx == 0)):
             st.markdown(
                 f"<span class='{badge_cls}'>{prio}</span> "
                 f"**MITRE ATT&CK:** `{', '.join(pb['mitre_ids'])}` | "
@@ -295,7 +457,7 @@ def render_playbooks_and_reports_window(
             st.markdown("**Ready-to-Run Windows / PowerShell Containment Commands:**")
             st.code(pb["containment_commands"], language="powershell")
 
-    with st.expander("👁️ Preview Full Markdown Investigation Report", expanded=False):
+    with st.expander("Preview Full Markdown Investigation Report", expanded=False):
         st.markdown(full_md)
 
 
@@ -304,7 +466,7 @@ def render_playbooks_and_reports_window(
 # ---------------------------------------------------------
 def render_static_malware_window(key_prefix: str = "mal") -> None:
     """Renders an interactive, zero-execution Static Malware Analysis window."""
-    st.subheader("🧪 Static Malware Analysis Window (Zero-Execution Air-Gapped Lab)")
+    st.subheader("Static Malware Analysis Lab (Zero-Execution Air-Gapped)")
     st.caption(
         "Safely inspect suspicious executables, DLLs, scripts, or documents without executing them. "
         "Computes MD5/SHA-1/SHA-256/BLAKE3, PE32/PE32+ headers, section entropy, IAT API capabilities, IOCs, and hex dumps."
@@ -328,7 +490,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
     with col_demo:
         st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
         load_demo = st.button(
-            "🧪 Load Test Sample",
+            "Load Test Sample",
             use_container_width=True,
             key=f"{key_prefix}_demo_btn",
             help="Loads a harmless synthetic PE dropper sample to demonstrate static analysis.",
@@ -348,7 +510,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
     elif local_sample_path:
         p = Path(local_sample_path.strip().strip('"'))
         if p.exists() and p.is_file():
-            if st.button("🔬 Analyze Local File", type="primary", key=f"{key_prefix}_run_local"):
+            if st.button("Analyze Local File", type="primary", key=f"{key_prefix}_run_local"):
                 try:
                     st.session_state.static_malware_report = analyzer.analyze_file(p)
                 except Exception as e:
@@ -358,21 +520,21 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
 
     report = st.session_state.get("static_malware_report")
     if not report:
-        st.info("Upload a file, enter a local path, or click **🧪 Load Test Sample** above to start static malware analysis.")
+        st.info("Upload a file, enter a local path, or click Load Test Sample above to start static malware analysis.")
         return
 
     st.markdown("---")
 
     # 1. Verdict Banner
     sev = report["severity"]
-    if sev == "CRITICAL":
-        st.error(f"🔴 **VERDICT: {report['verdict']}** — Static Risk Score: **{report['risk_score']:.1f} / 100** | File: `{report['filename']}` ({report['file_type']})")
-    elif sev == "HIGH":
-        st.warning(f"🟠 **VERDICT: {report['verdict']}** — Static Risk Score: **{report['risk_score']:.1f} / 100** | File: `{report['filename']}` ({report['file_type']})")
-    elif sev == "MEDIUM":
-        st.info(f"🟡 **VERDICT: {report['verdict']}** — Static Risk Score: **{report['risk_score']:.1f} / 100** | File: `{report['filename']}` ({report['file_type']})")
-    else:
-        st.success(f"🟢 **VERDICT: {report['verdict']}** — Static Risk Score: **{report['risk_score']:.1f} / 100** | File: `{report['filename']}` ({report['file_type']})")
+    _sv_cls = {"CRITICAL": "critical", "HIGH": "high", "MEDIUM": "medium"}.get(sev, "clean")
+    st.markdown(
+        f"<div class='dfir-verdict {_sv_cls}'>"
+        f"<span class='verdict-pill {_sv_cls}'>{sev}</span>"
+        f"<span><strong>{report['verdict']}</strong> — Static Risk: <strong>{report['risk_score']:.1f} / 100</strong> | "
+        f"File: <code>{report['filename']}</code> ({report['file_type']})</span></div>",
+        unsafe_allow_html=True,
+    )
 
     # 2. KPI Strip
     k1, k2, k3, k4, k5 = st.columns(5)
@@ -388,7 +550,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
         st.markdown(f"**Mapped MITRE ATT&CK Techniques:** {badges}", unsafe_allow_html=True)
 
     # 3. Cryptographic Hashes
-    with st.expander("🔐 Cryptographic Fingerprints (MD5 / SHA-1 / SHA-256 / BLAKE3)", expanded=True):
+    with st.expander("Cryptographic Fingerprints (MD5 / SHA-1 / SHA-256 / BLAKE3)", expanded=True):
         h = report["hashes"]
         st.dataframe(
             pd.DataFrame([
@@ -403,13 +565,13 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
 
     # 4. Triggered Heuristic Rules
     if report["rules_triggered"]:
-        st.markdown("#### 🚨 Triggered Static Heuristic Rules")
+        st.markdown("#### Triggered Static Heuristic Rules")
         st.dataframe(pd.DataFrame(report["rules_triggered"]), use_container_width=True, hide_index=True)
 
     # 5. PE Structure & Section Entropy Visualization
     pe = report.get("pe_info")
     if pe:
-        st.markdown("#### 🏗️ Portable Executable (PE) Header & Section Analysis")
+        st.markdown("#### Portable Executable (PE) Header & Section Analysis")
         p1, p2, p3, p4 = st.columns(4)
         p1.metric("PE Format", pe["pe_format"])
         p2.metric("Architecture", pe["machine"])
@@ -466,7 +628,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
     # 6. Suspicious APIs & IOCs
     col_api, col_ioc = st.columns(2)
     with col_api:
-        st.markdown("#### ⚙️ Suspicious Windows API Capabilities")
+        st.markdown("#### Suspicious Windows API Capabilities")
         if report["detected_apis"]:
             st.dataframe(
                 pd.DataFrame([
@@ -485,7 +647,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
             st.info("No suspicious Windows malware APIs detected.")
 
     with col_ioc:
-        st.markdown("#### 🎯 Extracted Static IOCs")
+        st.markdown("#### Extracted Static IOCs")
         iocs = report["iocs"]
         ioc_tabs = st.tabs(["URLs", "IPs", "Registry", "Suspicious Cmds"])
         with ioc_tabs[0]:
@@ -500,7 +662,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
     # 7. Searchable Strings & Hex Dump Preview
     col_str, col_hex = st.columns(2)
     with col_str:
-        with st.expander(f"📝 Extracted Strings ({report['strings_count']} total)", expanded=False):
+        with st.expander(f"Extracted Strings ({report['strings_count']} total)", expanded=False):
             str_filter = st.text_input("Filter strings:", placeholder="e.g. http, cmd, VirtualAlloc", key=f"{key_prefix}_str_filter")
             shown_strings = [
                 s for s in report["strings_preview"]
@@ -509,14 +671,14 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
             st.code("\n".join(shown_strings[:150]) or "No matching strings.", language="text")
 
     with col_hex:
-        with st.expander("🔢 Hex Dump Preview (First 512 Bytes)", expanded=False):
+        with st.expander("Hex Dump Preview (First 512 Bytes)", expanded=False):
             st.code(report["hex_dump_preview"], language="text")
 
     # 8. Export Static Report
     dl_c1, dl_c2 = st.columns(2)
     with dl_c1:
         st.download_button(
-            label="📥 Export Static Analysis Report (.json)",
+            label="Export Static Analysis Report (.json)",
             data=json.dumps(report, indent=2, default=str),
             file_name=f"static_malware_{Path(report['filename']).stem}.json",
             mime="application/json",
@@ -536,7 +698,7 @@ def render_static_malware_window(key_prefix: str = "mal") -> None:
             *[f"- **{r['rule']}** ({r['severity']}, {r['mitre_id']}): {r['description']}" for r in report["rules_triggered"]],
         ]
         st.download_button(
-            label="📥 Export Static Summary (.md)",
+            label="Export Static Summary (.md)",
             data="\n".join(md_lines),
             file_name=f"static_malware_{Path(report['filename']).stem}.md",
             mime="text/markdown",
@@ -728,23 +890,19 @@ with st.sidebar:
     st.markdown(
         """
         <div class="brand-header">
-            <span style="font-size: 2.2rem;">🛡️</span>
-            <div>
-                <div style="font-size: 1.5rem; font-weight: 800; line-height: 1.1;">Aegis-DFIR</div>
-                <div style="font-size: 0.78rem; color: #9ca3af;">v2.1 Production | Air-Gap Ready</div>
-            </div>
+            <span class="brand-title">AEGIS-DFIR</span>
+            <span class="brand-tag">v2.1 · AIR-GAP</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.markdown("---")
 
     ui_mode = st.radio(
-        "Interface Mode:",
-        ["✨ Easy Mode (Quick Triage)", "🔬 Expert Mode (Full Suite)"],
+        "Interface Mode",
+        ["Easy Mode — Quick Triage", "Expert Mode — Full Suite"],
         index=0,
     )
-    is_easy_mode = ui_mode.startswith("✨")
+    is_easy_mode = ui_mode.startswith("Easy Mode")
 
     evtx_paths: List[Path] = []
     default_sample_evtx = resolve_project_path("sample_data/evtx_sample.json")
@@ -773,15 +931,15 @@ with st.sidebar:
     llm_model = CONFIG.llm_model_name
 
     if is_easy_mode:
-        st.subheader("1. Choose What to Scan")
+        st.subheader("1. Evidence Source")
         easy_source = st.radio(
-            "Evidence Source:",
-            ["🎯 Demo Attack Case", "📂 Scan a Local Folder", "📤 Upload Log Files (Multi-EVTX)"],
+            "Select target",
+            ["Demo Attack Case", "Local Evidence Folder", "Upload Log Files (Multi-EVTX)"],
             index=0,
         )
-        if easy_source == "🎯 Demo Attack Case":
-            st.success("Ready to scan built-in multi-stage intrusion sample (EVTX, Memory, Disk, Zimmerman & Autopsy).")
-        elif easy_source == "📂 Scan a Local Folder":
+        if easy_source == "Demo Attack Case":
+            st.caption("Built-in multi-stage intrusion sample (EVTX, Memory, Disk, Zimmerman & Autopsy).")
+        elif easy_source == "Local Evidence Folder":
             easy_folder = st.text_input("Paste folder path:", value="G:\\Output", placeholder="e.g. G:\\Output or E:\\Output")
             cf_dir = Path(easy_folder.strip().strip('"'))
             evtx_paths = []
@@ -818,7 +976,7 @@ with st.sidebar:
                     st.caption("EVTX channels: " + ", ".join(p.name for p in evtx_paths[:5]) + ("..." if len(evtx_paths) > 5 else ""))
             else:
                 st.warning(f"Folder `{easy_folder}` not found. Enter a valid local folder path.")
-        elif easy_source == "📤 Upload Log Files (Multi-EVTX)":
+        elif easy_source == "Upload Log Files (Multi-EVTX)":
             evtx_paths = []
             pslist_path = malfind_path = netscan_path = e01_path = mem_path = pecmd_path = amcache_path = autopsy_path = None
             easy_ups = st.file_uploader(
@@ -835,9 +993,8 @@ with st.sidebar:
                     evtx_paths.append(dest)
                 st.success(f"✓ Ready to merge & scan **{len(evtx_paths)}** EVTX file(s).")
 
-        st.markdown("---")
-        st.success("✅ **Production AI Stack Active**\n\nXGBoost 3.1.0 + Directed GNN + 351 MITRE ATT&CK RAG + IR Playbooks")
-        run_btn = st.button("🔍 Scan & Analyze Now", type="primary", use_container_width=True)
+        st.caption("Pipeline: XGBoost 3.1.0 + Directed GCN + 351 MITRE ATT&CK RAG + IR Playbooks")
+        run_btn = st.button("Run Forensic Scan", type="primary", use_container_width=True)
     else:
         case_id_input = st.text_input("Investigative Case ID:", value=CONFIG.default_case_id)
 
@@ -1051,7 +1208,7 @@ with st.sidebar:
         llm_model = st.text_input("Local LLM Model:", value=CONFIG.llm_model_name)
 
         st.markdown("---")
-        run_btn = st.button("🚀 Execute Forensic Pipeline", type="primary", use_container_width=True)
+        run_btn = st.button("Execute Forensic Pipeline", type="primary", use_container_width=True)
 
 
 # ---------------------------------------------------------
@@ -1176,10 +1333,19 @@ model_meta = results.get("model_metadata", {})
 # ---------------------------------------------------------
 # Header Dashboard & Forensic KPI Metrics
 # ---------------------------------------------------------
-st.markdown("## 🛡️ Digital Forensics & Incident Response (DFIR) AI Command Center")
-st.caption(
-    f"Case ID: **{results['case_id']}** | Standard: **CASE/UCO 2.0** | "
-    f"Chain of Custody: **ISO/IEC 27037** | Pipeline Latency: **{results.get('analysis_latency_ms', 0.0):.1f} ms**"
+st.markdown(
+    f"""
+    <div class="dfir-topbar">
+        <h1 class="dfir-title">Incident Triage &amp; Forensic Telemetry</h1>
+        <div class="dfir-meta">
+            <span>Case: <strong>{results['case_id']}</strong></span>
+            <span>Schema: <strong>CASE/UCO 2.0</strong></span>
+            <span>Custody: <strong>ISO/IEC 27037</strong></span>
+            <span>Latency: <strong>{results.get('analysis_latency_ms', 0.0):.1f} ms</strong></span>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 # Clear active evidence source indicator so sample data is never confused with real evidence
@@ -1188,28 +1354,33 @@ _is_sample_evtx = bool(_lp.get("evtx") and "sample_data" in str(_lp.get("evtx"))
 _active_badges = []
 _evtx_all = _lp.get("evtx_all", [])
 if len(_evtx_all) > 1:
-    _active_badges.append(f"EVTX: `{len(_evtx_all)} files` ({Path(_evtx_all[0]).name}, ...)")
+    _active_badges.append(f"EVTX: <code>{len(_evtx_all)} files</code> ({Path(_evtx_all[0]).name}, ...)")
 elif _lp.get("evtx"):
-    _active_badges.append(f"EVTX: `{Path(_lp['evtx']).name}`")
+    _active_badges.append(f"EVTX: <code>{Path(_lp['evtx']).name}</code>")
 if _lp.get("e01"):
-    _active_badges.append(f"Disk: `{Path(_lp['e01']).name}`")
+    _active_badges.append(f"Disk: <code>{Path(_lp['e01']).name}</code>")
 if _lp.get("mem"):
-    _active_badges.append(f"RAM: `{Path(_lp['mem']).name}`")
+    _active_badges.append(f"RAM: <code>{Path(_lp['mem']).name}</code>")
 if _lp.get("amcache"):
-    _active_badges.append(f"Amcache: `{Path(_lp['amcache']).name}`")
+    _active_badges.append(f"Amcache: <code>{Path(_lp['amcache']).name}</code>")
 if _lp.get("pecmd"):
-    _active_badges.append(f"Prefetch: `{Path(_lp['pecmd']).name}`")
+    _active_badges.append(f"Prefetch: <code>{Path(_lp['pecmd']).name}</code>")
 
 if _is_sample_evtx:
-    st.info("🧪 **Active Data Source: Built-In Demo Sample** | " + " · ".join(_active_badges))
+    st.markdown(
+        f"<div class='dfir-strip'><span class='dfir-strip-label'>Demo Sample</span><span>{' · '.join(_active_badges)}</span></div>",
+        unsafe_allow_html=True,
+    )
 elif _active_badges:
-    st.success("📂 **Active Data Source: Real Custom Evidence** | " + " · ".join(_active_badges))
+    st.markdown(
+        f"<div class='dfir-strip'><span class='dfir-strip-label'>Custom Evidence</span><span>{' · '.join(_active_badges)}</span></div>",
+        unsafe_allow_html=True,
+    )
     if not _lp.get("evtx") and results["total_events"] == 0:
         st.warning(
-            "⚠️ **No Windows Event Logs (`.evtx`) or Volatility JSONs were loaded yet.** "
-            "Your `.E01` disk header and `.MEM` image are bound in Tab 7 (`E01, .MEM, Autopsy & EZ Tools`), "
-            "where you can click **⚡ Run Volatility 3 Extraction on Bound .MEM** — OR switch to **Specify Local Evidence Directory** "
-            "(or **Easy Mode → Scan a Local Folder**) and enter **`G:\\Output`** to auto-load your machine's `Security.evtx`, Amcache, E01, and RAM together!"
+            "No Windows Event Logs (.evtx) or Volatility JSONs loaded yet. "
+            "Your .E01 disk header and .MEM image are bound in the Disk, Memory & EZ Tools tab, "
+            "or switch to Local Evidence Folder to auto-load EVTX, Amcache, E01, and RAM together."
         )
 
 col_kpi1, col_kpi2, col_kpi3, col_kpi4, col_kpi5 = st.columns(5)
@@ -1231,35 +1402,48 @@ with col_kpi5:
 if is_easy_mode:
     # Clear top-level Threat Verdict Banner
     if results["critical_alerts"] > 0:
-        st.error(
-            f"🔴 **CRITICAL THREAT DETECTED** — {results['critical_alerts']} critical and "
-            f"{results['high_alerts']} high-risk process anomalies found across {results['total_events']} events. Immediate containment recommended."
+        _v_cls, _v_tag, _v_msg = (
+            "critical",
+            "CRITICAL",
+            f"{results['critical_alerts']} critical and {results['high_alerts']} high-risk process anomalies detected across {results['total_events']} events. Immediate containment recommended.",
         )
     elif results["high_alerts"] > 0:
-        st.warning(
-            f"🟠 **HIGH-RISK ACTIVITY DETECTED** — {results['high_alerts']} suspicious processes flagged "
-            f"across {results['total_events']} events. Review the threat list below."
+        _v_cls, _v_tag, _v_msg = (
+            "high",
+            "HIGH RISK",
+            f"{results['high_alerts']} suspicious processes flagged across {results['total_events']} events. Review the flagged processes below.",
         )
     elif results.get("medium_alerts", 0) > 0:
-        st.info(
-            f"🟡 **MODERATE ANOMALIES FOUND** — {results.get('medium_alerts', 0)} unusual events observed; no critical threats."
+        _v_cls, _v_tag, _v_msg = (
+            "medium",
+            "MODERATE",
+            f"{results.get('medium_alerts', 0)} unusual events observed; no critical threats.",
         )
     else:
-        st.success(f"🟢 **NO HIGH-SEVERITY THREATS DETECTED** — {results['total_events']} events scanned cleanly.")
+        _v_cls, _v_tag, _v_msg = (
+            "clean",
+            "CLEAR",
+            f"{results['total_events']} events scanned with no high-severity threats detected.",
+        )
+
+    st.markdown(
+        f"<div class='dfir-verdict {_v_cls}'><span class='verdict-pill {_v_cls}'>{_v_tag}</span><span>{_v_msg}</span></div>",
+        unsafe_allow_html=True,
+    )
 
     easy_tab_verdict, easy_tab_playbooks, easy_tab_map, easy_tab_malware, easy_tab_ask = st.tabs([
-        "🚨 Threat Verdict",
-        "📋 Playbooks & Reports",
-        "🌳 Attack Map & Why Flagged",
-        "🧪 Static Malware Lab",
-        "💬 Ask the AI Investigator",
+        "Threat Verdict",
+        "Playbooks & Reports",
+        "Attack Map & Attribution",
+        "Static Malware Lab",
+        "Investigator Copilot",
     ])
 
     with easy_tab_verdict:
         if not events_list:
-            st.info("No process events loaded yet. Choose a demo case, local folder, or log file in the sidebar and click **Scan & Analyze Now**.")
+            st.info("No process events loaded yet. Choose an evidence source in the sidebar and click Run Forensic Scan.")
         else:
-            st.markdown("#### 🔍 Top Flagged Processes")
+            st.markdown("#### Top Flagged Processes")
             easy_rows = []
             for ev in events_list[:12]:
                 reasons = []
@@ -1288,7 +1472,7 @@ if is_easy_mode:
             col_ez_dl1, col_ez_dl2 = st.columns(2)
             with col_ez_dl1:
                 st.download_button(
-                    label="📥 Download Executive Forensic Report (.md)",
+                    label="Download Executive Report (.md)",
                     data=results["incident_narrative"],
                     file_name=f"Aegis_Report_{results['case_id']}.md",
                     mime="text/markdown",
@@ -1296,7 +1480,7 @@ if is_easy_mode:
                 )
             with col_ez_dl2:
                 st.download_button(
-                    label="📥 Download Structured Findings (.json)",
+                    label="Download Structured Findings (.json)",
                     data=json.dumps({
                         "case_id": results["case_id"],
                         "total_events": results["total_events"],
@@ -1328,12 +1512,12 @@ if is_easy_mode:
         if not events_list or results.get("graph") is None:
             st.info("No process execution tree available for this scan.")
         else:
-            st.markdown("#### 🌳 Visual Attack Chain (Red = Critical, Orange = High, Green = Normal)")
+            st.markdown("#### Process Execution Chain (Red = Critical, Orange = High, Green = Normal)")
             fig_easy = create_plotly_process_tree(results["graph"], events_list, max_nodes=40)
             st.plotly_chart(fig_easy, use_container_width=True)
 
             if st.session_state.xai_engine is not None:
-                st.markdown("#### 💡 Plain-English Explanation: Why Was a Process Flagged?")
+                st.markdown("#### Feature Attribution (SHAP): Why Was This Process Flagged?")
                 easy_opts = [
                     f"#{idx + 1} | {e['image_name']} (PID {e['pid']} — {e['severity']} {int(round(e['risk_score'] * 100))}%)"
                     for idx, e in enumerate(events_list[:20])
@@ -1343,14 +1527,14 @@ if is_easy_mode:
                 row_vec = results["df_features"].iloc[pick_ev.get("feature_row_idx", 0)]
                 exp = st.session_state.xai_engine.explain_instance(row_vec, pick_ev, top_k=4)
                 for attr in exp["attributions"]:
-                    direction = "🔺 Increased Risk" if attr["shapley_value"] > 0 else "🔻 Reduced Risk"
+                    direction = "+ Increased Risk" if attr["shapley_value"] > 0 else "- Reduced Risk"
                     st.markdown(f"- **{direction} ({attr['shapley_value']:+.3f}):** {attr['evidence_description']}")
 
     with easy_tab_malware:
         render_static_malware_window(key_prefix="easy_mal")
 
     with easy_tab_ask:
-        st.markdown("#### 💬 Ask Questions About This Case")
+        st.markdown("#### Investigator Copilot")
         st.caption("Click a quick question below or type your own question:")
 
         q_cols = st.columns(4)
@@ -1386,15 +1570,15 @@ if is_easy_mode:
 # EXPERT MODE: Full 9-Tab Investigative Navigation
 # ---------------------------------------------------------
 tab_graph, tab_xai, tab_custody, tab_case, tab_copilot, tab_benchmarks, tab_e01_ez, tab_malware, tab_playbooks = st.tabs([
-    "🌳 Process Execution DAG",
-    "🔍 AI Explainability (SHAP XAI)",
-    "🔒 Chain of Custody & Hash Ledger",
-    "📜 CASE/UCO 2.0 Ontology",
-    "🤖 MITRE ATT&CK & LLM Copilot",
-    "📊 Benchmarks & Report Export",
-    "💾 E01, .MEM, Autopsy & EZ Tools",
-    "🧪 Static Malware Analysis",
-    "📋 IR Playbooks & Reports",
+    "Process DAG",
+    "SHAP Attribution",
+    "Chain of Custody",
+    "CASE/UCO 2.0",
+    "MITRE & Copilot",
+    "Benchmarks & Export",
+    "Disk, Memory & EZ Tools",
+    "Static Malware Lab",
+    "Playbooks & Reports",
 ])
 
 
@@ -1425,7 +1609,7 @@ with tab_graph:
             st.plotly_chart(fig_tree, use_container_width=True)
 
         with col_inspect:
-            st.markdown("#### 🔬 Process Inspector")
+            st.markdown("#### Process Inspector")
             process_options = [
                 f"#{idx + 1} | PID: {e['pid']} | {e['image_name']} ({e['severity']} {e['risk_score']:.2f})"
                 for idx, e in enumerate(events_list)
@@ -1461,9 +1645,9 @@ with tab_graph:
             st.code(selected_event["command_line"], language="powershell")
 
             if selected_event["rwx_detected"]:
-                st.error("🚨 Unbacked RWX VAD allocation detected (Process Hollowing / Shellcode)!")
+                st.error("Unbacked RWX VAD allocation detected (Process Hollowing / Shellcode).")
             if selected_event["is_typosquat"] == 1:
-                st.warning(f"⚠️ Typosquatting Masquerade: Similar to '{selected_event.get('closest_legitimate_binary')}'")
+                st.warning(f"Typosquatting Masquerade: Similar to '{selected_event.get('closest_legitimate_binary')}'")
 
 
 # =========================================================
@@ -1536,7 +1720,7 @@ with tab_xai:
             st.dataframe(tbl, use_container_width=True, hide_index=True)
 
         st.info(
-            f"💡 **Forensic Evidentiary Link:** This attribution corresponds directly to Windows Event Log "
+            f"**Forensic Evidentiary Link:** This attribution corresponds directly to Windows Event Log "
             f"**EventRecordID: {alert_event['event_record_id']}** and Physical/VAD Offset **{alert_event['physical_offset']}**."
         )
 
@@ -1550,16 +1734,16 @@ with tab_custody:
 
     col_audit_status, col_audit_btn = st.columns([7, 3])
     with col_audit_btn:
-        if st.button("🔄 Re-Verify On-Disk Hashes Now", use_container_width=True):
+        if st.button("Re-Verify On-Disk Hashes Now", use_container_width=True):
             with st.spinner("Re-computing SHA-256 & BLAKE3 digests on disk..."):
                 custody_audit = ledger.audit()
                 st.session_state.custody_audit = custody_audit
 
     with col_audit_status:
         if custody_audit.get("allVerified"):
-            st.success("✅ **CRYPTOGRAPHIC CHAIN OF CUSTODY VERIFIED**: All registered evidence files match their sealed digests.")
+            st.success("CRYPTOGRAPHIC CHAIN OF CUSTODY VERIFIED: All registered evidence files match their sealed digests.")
         else:
-            st.error("❌ **TAMPER ALERT**: One or more evidence files failed cryptographic verification or are missing!")
+            st.error("TAMPER ALERT: One or more evidence files failed cryptographic verification or are missing.")
 
     ledger_items = []
     for it in custody_audit.get("items", []):
@@ -1583,7 +1767,7 @@ with tab_custody:
     manifest_json = json.dumps(ledger.manifest if ledger else {}, indent=2)
     with col_dl:
         st.download_button(
-            label="📥 Export Signed JSON-LD Manifest",
+            label="Export Signed JSON-LD Manifest",
             data=manifest_json,
             file_name=f"custody_manifest_{results['case_id']}.jsonld",
             mime="application/ld+json",
@@ -1608,7 +1792,7 @@ with tab_case:
     with col_c1:
         st.metric("Total Normalized Entities", total_entities)
         st.download_button(
-            label="📥 Download CASE 2.0 Bundle (.jsonld)",
+            label="Download CASE 2.0 Bundle (.jsonld)",
             data=json.dumps(case_bundle, indent=2),
             file_name=f"case_bundle_{results['case_id']}.jsonld",
             mime="application/ld+json",
@@ -1644,20 +1828,20 @@ with tab_copilot:
     st.markdown("---")
 
     if results.get("rag_techniques"):
-        st.markdown("#### 📚 Ground-Truth MITRE ATT&CK Knowledge Base Records (Chroma SQLite RAG)")
+        st.markdown("#### Ground-Truth MITRE ATT&CK Knowledge Base Records (Chroma SQLite RAG)")
         for rt in results["rag_techniques"]:
-            with st.expander(f"🛡️ [{rt['technique_id']}] {rt['name']} (Tactics: {rt['tactics']})", expanded=False):
+            with st.expander(f"[{rt['technique_id']}] {rt['name']} (Tactics: {rt['tactics']})", expanded=False):
                 st.markdown(f"**Technique ID:** `{rt['technique_id']}` | **Name:** `{rt['name']}` | **Tactics:** `{rt['tactics']}`")
                 st.text(rt["document"][:700] + ("..." if len(rt["document"]) > 700 else ""))
         st.markdown("---")
 
-    st.markdown("#### 📝 Executive Incident Narrative")
+    st.markdown("#### Executive Incident Narrative")
     st.caption(f"Synthesized by: **{results.get('narrative_generator', 'Forensic Engine')}**")
     st.markdown(results["incident_narrative"])
 
     st.markdown("---")
 
-    st.markdown("#### 💬 Live Forensic Timeline Copilot")
+    st.markdown("#### Live Forensic Timeline Copilot")
     copilot_query = st.text_input(
         "Ask about processes, PIDs, commands, memory injections, Amcache/Prefetch, or MITRE techniques:",
         placeholder="e.g., 'Show powershell or wevtutil commands', 'Which PIDs have RWX injection?', 'Summarize Amcache hits'",
@@ -1777,7 +1961,7 @@ with tab_benchmarks:
     # Optional Empirical Benchmark Snapshot from Real Telemetry Run
     bench_file = REPORTS_DIR / "real_telemetry_benchmark_results.json"
     if bench_file.exists():
-        with st.expander("📈 Verified Real-World Empirical Benchmark Snapshot (E:\\Output — 657 Events)", expanded=False):
+        with st.expander("Verified Real-World Empirical Benchmark Snapshot (E:\\Output — 657 Events)", expanded=False):
             try:
                 bench = json.loads(bench_file.read_text(encoding="utf-8"))
                 lat = bench.get("latencies_ms", {})
@@ -1791,7 +1975,7 @@ with tab_benchmarks:
                 st.warning(f"Could not read benchmark snapshot: {e}")
 
     st.markdown("---")
-    st.markdown("#### 📑 Formal DFIR Examination & Assessment Report")
+    st.markdown("#### Formal DFIR Examination & Assessment Report")
 
     report_lines = [
         "# CONFIDENTIAL FORENSIC INVESTIGATION REPORT",
@@ -1842,7 +2026,7 @@ with tab_benchmarks:
     col_rep_md, col_rep_json, col_rep_info = st.columns([2.5, 2.5, 5])
     with col_rep_md:
         st.download_button(
-            label="📥 Download Report (.md)",
+            label="Download Report (.md)",
             data=full_report_text,
             file_name=f"Forensic_Report_{results['case_id']}.md",
             mime="text/markdown",
@@ -1850,7 +2034,7 @@ with tab_benchmarks:
         )
     with col_rep_json:
         st.download_button(
-            label="📥 Download Summary (.json)",
+            label="Download Summary (.json)",
             data=json_export_payload,
             file_name=f"Forensic_Summary_{results['case_id']}.json",
             mime="application/json",
@@ -1867,20 +2051,20 @@ with tab_benchmarks:
 # TAB 7: E01 Disk, .MEM Volatile RAM, Autopsy & EZ Tools
 # =========================================================
 with tab_e01_ez:
-    st.subheader("💾 Multi-Source Forensic Ingestion: E01, .MEM, Autopsy & EZ Tools")
+    st.subheader("Multi-Source Forensic Ingestion: E01, .MEM, Autopsy & EZ Tools")
     st.caption("Deep inspection of physical disk images (E01), raw RAM dumps (.mem), Eric Zimmerman tool outputs, and Autopsy findings.")
 
     loaded_paths = st.session_state.get("loaded_paths", {})
 
     sub_e01, sub_mem, sub_ez, sub_autopsy = st.tabs([
-        "📀 Expert Witness (E01) Disk Image",
-        "🧠 Raw Physical RAM (.MEM)",
-        "⚡ Eric Zimmerman (EZ Tools)",
-        "🕵️ Autopsy Case Findings",
+        "Expert Witness (E01)",
+        "Physical RAM (.MEM)",
+        "Eric Zimmerman (EZ Tools)",
+        "Autopsy Case Findings",
     ])
 
     with sub_e01:
-        st.markdown("#### 📀 Expert Witness Format (E01 / EVF) Disk Header Audit")
+        st.markdown("#### Expert Witness Format (E01 / EVF) Disk Header Audit")
         e01_data = st.session_state.get("e01_summary", {})
         if e01_data and "error" not in e01_data:
             c1, c2, c3, c4 = st.columns(4)
@@ -1901,7 +2085,7 @@ with tab_e01_ez:
             st.warning("No E01 image loaded or parser notice: " + str(e01_data.get("error", "Not found")))
 
     with sub_mem:
-        st.markdown("#### 🧠 Raw Volatile Memory (.MEM) Analysis")
+        st.markdown("#### Raw Volatile Memory (.MEM) Analysis")
         mem_artifacts = st.session_state.get("mem_artifacts")
         bound_mem = loaded_paths.get("mem")
         col_m_info, col_m_stat = st.columns([6, 4])
@@ -1918,7 +2102,7 @@ with tab_e01_ez:
                 size_label = f"{size_mb / 1024:.2f} GB" if size_mb >= 1024 else f"{size_mb:.2f} MB"
                 st.code(f"{mp} ({size_label} bound read-only on disk)")
                 if find_volatility_cli() and size_mb > 10:
-                    if st.button("⚡ Run Volatility 3 Extraction on Bound .MEM"):
+                    if st.button("Run Volatility 3 Extraction on Bound .MEM"):
                         with st.spinner("Running Volatility 3 (pslist, malfind, netscan)..."):
                             try:
                                 engine = VolatilityMemoryEngine(mp)
@@ -1967,7 +2151,7 @@ with tab_e01_ez:
             st.dataframe(pd.DataFrame(net_rows), use_container_width=True, hide_index=True)
 
     with sub_ez:
-        st.markdown("#### ⚡ Eric Zimmerman Forensic Tools (PECmd & AmcacheParser)")
+        st.markdown("#### Eric Zimmerman Forensic Tools (PECmd & AmcacheParser)")
         z_artifacts = st.session_state.get("zimmerman_artifacts")
         if z_artifacts and (z_artifacts.prefetch_records or z_artifacts.amcache_records):
             if z_artifacts.prefetch_records:
@@ -1979,7 +2163,7 @@ with tab_e01_ez:
                         "Historical Run Count": pf.run_count,
                         "Last Execution Time": pf.last_run,
                         "Loaded Files/DLLs": pf.files_loaded_count,
-                        "Anomaly Flag": "🚨 RARE RUN (<=2)" if pf.is_rare_execution else "NORMAL",
+                        "Anomaly Flag": "RARE RUN (<=2)" if pf.is_rare_execution else "NORMAL",
                     }
                     for pf in z_artifacts.prefetch_records
                 ]
@@ -1992,7 +2176,7 @@ with tab_e01_ez:
                         "File Path": am.file_path,
                         "Cryptographic SHA-1": am.sha1,
                         "PE Compile Date": am.compile_time or "N/A",
-                        "Directory Safety": "⚠️ UNTRUSTED PATH" if am.is_untrusted_directory else "System Path",
+                        "Directory Safety": "UNTRUSTED PATH" if am.is_untrusted_directory else "System Path",
                     }
                     for am in z_artifacts.amcache_records
                 ]
@@ -2001,7 +2185,7 @@ with tab_e01_ez:
             st.info("No Eric Zimmerman Prefetch or Amcache artifacts loaded in this run.")
 
     with sub_autopsy:
-        st.markdown("#### 🕵️ Autopsy Digital Forensics Platform Case Findings")
+        st.markdown("#### Autopsy Digital Forensics Platform Case Findings")
         a_artifacts = st.session_state.get("autopsy_artifacts")
         if a_artifacts and a_artifacts.artifacts:
             st.markdown(
