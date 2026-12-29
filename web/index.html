@@ -13,6 +13,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <div class="brand">
+        <span class="brand-mark"></span>
         <span class="brand-name">AEGIS-DFIR</span>
         <span class="brand-badge">AIR-GAPPED</span>
       </div>
@@ -43,6 +44,7 @@
       <button class="tab active" data-tab="overview">Overview</button>
       <button class="tab" data-tab="tree">Attack Tree</button>
       <button class="tab" data-tab="playbooks">Playbooks &amp; Reports</button>
+      <button class="tab" data-tab="custody">Evidence &amp; Custody</button>
       <button class="tab" data-tab="malware">Malware Lab</button>
       <button class="tab" data-tab="copilot">Ask AI</button>
     </nav>
@@ -56,11 +58,11 @@
           <div class="kpi-label">Events Scanned</div>
           <div class="kpi-value" id="kpi-events">0</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card kpi-critical">
           <div class="kpi-label">Critical Alerts</div>
           <div class="kpi-value text-critical" id="kpi-critical">0</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card kpi-high">
           <div class="kpi-label">High-Risk Alerts</div>
           <div class="kpi-value text-high" id="kpi-high">0</div>
         </div>
@@ -70,11 +72,25 @@
         </div>
       </div>
 
+      <div class="tactics-bar hidden" id="tactics-bar">
+        <span class="tactics-label">MITRE ATT&amp;CK</span>
+        <div class="tactics-pills" id="tactics-pills"></div>
+      </div>
+
       <div class="split-layout">
         <div class="card">
           <div class="card-header">
             <h2>Flagged Processes</h2>
-            <span class="hint">Click any row to inspect command line and AI reasons</span>
+            <div class="table-controls">
+              <div class="filter-group" id="sev-filters">
+                <button class="filter-btn active" data-sev="ALL">All</button>
+                <button class="filter-btn" data-sev="CRITICAL">Critical</button>
+                <button class="filter-btn" data-sev="HIGH">High</button>
+                <button class="filter-btn" data-sev="MEDIUM">Medium</button>
+                <button class="filter-btn" data-sev="BENIGN">Normal</button>
+              </div>
+              <input type="text" class="search-input" id="process-search" placeholder="Filter process, PID, cmd..." />
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -109,11 +125,18 @@
       <div class="card">
         <div class="card-header">
           <h2>Process Execution Graph</h2>
-          <div class="legend">
-            <span class="dot critical"></span> Critical
-            <span class="dot high"></span> High
-            <span class="dot medium"></span> Medium
-            <span class="dot benign"></span> Normal
+          <div class="graph-toolbar">
+            <div class="legend">
+              <span class="dot critical"></span> Critical
+              <span class="dot high"></span> High
+              <span class="dot medium"></span> Medium
+              <span class="dot benign"></span> Normal
+            </div>
+            <div class="zoom-controls">
+              <button class="btn btn-ghost btn-sm" id="btn-zoom-out">-</button>
+              <button class="btn btn-ghost btn-sm" id="btn-zoom-reset">100%</button>
+              <button class="btn btn-ghost btn-sm" id="btn-zoom-in">+</button>
+            </div>
           </div>
         </div>
         <div class="graph-wrap" id="graph-wrap">
@@ -130,6 +153,7 @@
       <div class="card mb-16">
         <div class="card-header">
           <h2>Export Investigation Reports</h2>
+          <span class="hint">Generate audit-ready deliverables for responders &amp; leadership</span>
         </div>
         <div class="btn-row">
           <a class="btn btn-primary" href="/api/report/html" target="_blank">Executive Report (HTML / Print PDF)</a>
@@ -142,14 +166,46 @@
       <div id="playbooks-list" class="stack"></div>
     </section>
 
-    <!-- TAB 4: STATIC MALWARE LAB -->
+    <!-- TAB 4: EVIDENCE & CUSTODY -->
+    <section class="panel" id="panel-custody">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Chain of Custody &amp; Integrity Ledger</h2>
+            <span class="hint">ISO/IEC 27037 dual SHA-256 + BLAKE3 cryptographic verification</span>
+          </div>
+          <button class="btn btn-secondary" id="btn-verify-custody">Re-Verify Hashes</button>
+        </div>
+        <div class="verdict-banner clean mb-16" id="custody-banner"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Evidence File</th>
+                <th>Size</th>
+                <th>Read-Only</th>
+                <th>SHA-256</th>
+                <th>BLAKE3</th>
+              </tr>
+            </thead>
+            <tbody id="custody-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: STATIC MALWARE LAB -->
     <section class="panel" id="panel-malware">
       <div class="card mb-16">
         <div class="card-header">
           <h2>Static Malware Analysis (Zero-Execution)</h2>
+          <span class="hint">PE headers, section entropy, IAT capabilities &amp; IOCs</span>
+        </div>
+        <div class="drop-zone" id="malware-drop-zone">
+          <div>Drop a suspicious binary, DLL, or script here — or use the controls below</div>
         </div>
         <div class="malware-controls">
-          <label class="btn btn-primary" for="malware-upload-input">Upload File to Inspect</label>
+          <label class="btn btn-primary" for="malware-upload-input">Upload File</label>
           <input type="file" id="malware-upload-input" hidden />
           <input type="text" id="malware-path-input" placeholder="Or enter local file path (e.g. C:\evidence\sample.exe)" />
           <button class="btn btn-secondary" id="btn-malware-path">Analyze Path</button>
@@ -159,7 +215,7 @@
       <div id="malware-result"></div>
     </section>
 
-    <!-- TAB 5: ASK AI -->
+    <!-- TAB 6: ASK AI -->
     <section class="panel" id="panel-copilot">
       <div class="card">
         <div class="card-header">

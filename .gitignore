@@ -37,3 +37,6 @@ Thumbs.db
 incident_analysis.json
 incident_report_cli.json
 case_bundle_cli.jsonld
+
+# Frontend dependencies (keep frontend/dist for zero-build serving)
+frontend/node_modules/

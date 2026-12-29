@@ -12,16 +12,17 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 import json
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 import numpy as np
 from pydantic import BaseModel
 
-from core.config import load_config, resolve_project_path
+from core.config import get_logger, load_config, resolve_project_path
 from core.e01_parser import E01Parser
 from core.integrity import ForensicCustodyLedger, check_read_only_boundary
 from core.playbooks import PlaybookGenerator
@@ -41,18 +42,41 @@ from parsers.zimmerman_parser import parse_zimmerman_data
 
 
 CONFIG = load_config()
-WEB_DIR = Path(__file__).resolve().parent / "web"
+LOGGER = get_logger("aegis_dfir.web")
+BASE_DIR = Path(__file__).resolve().parent
+REACT_DIST_DIR = BASE_DIR / "frontend" / "dist"
+WEB_DIR = BASE_DIR / "web"
+MAX_MALWARE_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
 
-app = FastAPI(title="Aegis-DFIR", version="2.1")
+app = FastAPI(title="Aegis-DFIR", version="2.1", docs_url="/api/docs", redoc_url=None)
+if (REACT_DIST_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(REACT_DIST_DIR / "assets")), name="assets")
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+def _sanitize_filename(raw_name: Optional[str], default: str = "upload.bin") -> str:
+    name = Path(raw_name or default).name.strip()
+    if not name or name in {".", ".."}:
+        return default
+    return name
+
+
 # ---------------------------------------------------------
-# In-Memory Application State (Single-Analyst Workstation)
+# In-Memory Application State (Thread-Safe Workstation)
 # ---------------------------------------------------------
 class WorkstationState:
     def __init__(self) -> None:
+        self.lock = threading.RLock()
         self.orchestrator: Optional[ForensicInferenceOrchestrator] = None
         self.analysis_results: Optional[Dict[str, Any]] = None
         self.xai_engine: Optional[ForensicXAI] = None
@@ -325,9 +349,12 @@ class MalwarePathRequest(BaseModel):
 # ---------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 def serve_index():
+    react_index = REACT_DIST_DIR / "index.html"
+    if react_index.exists():
+        return HTMLResponse(content=react_index.read_text(encoding="utf-8"))
     index_file = WEB_DIR / "index.html"
     if not index_file.exists():
-        raise HTTPException(status_code=404, detail="web/index.html not found")
+        raise HTTPException(status_code=404, detail="Frontend bundle not found")
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
 
 
@@ -338,14 +365,16 @@ def api_health():
 
 @app.get("/api/state")
 def api_state():
-    if STATE.analysis_results is None:
-        return _run_demo_case()
-    return _serialize_state()
+    with STATE.lock:
+        if STATE.analysis_results is None:
+            return _run_demo_case()
+        return _serialize_state()
 
 
 @app.post("/api/scan/demo")
 def api_scan_demo():
-    return _run_demo_case()
+    with STATE.lock:
+        return _run_demo_case()
 
 
 @app.post("/api/scan/folder")
@@ -364,63 +393,83 @@ def api_scan_folder(req: FolderScanRequest):
     found_amcache = list(cf_dir.rglob("*Amcache_AssociatedFileEntries*.csv")) or list(cf_dir.rglob("*amcache*.csv"))
     found_autopsy = list(cf_dir.rglob("*autopsy*.json")) + list(cf_dir.rglob("*autopsy*.db"))
 
-    return _run_pipeline(
-        case_id=req.case_id or f"CASE-{cf_dir.name}",
-        evtx_paths=evtx_paths,
-        pslist_path=found_pslist[0] if found_pslist else None,
-        malfind_path=found_malfind[0] if found_malfind else None,
-        netscan_path=found_netscan[0] if found_netscan else None,
-        e01_path=found_e01[0] if found_e01 else None,
-        mem_path=found_mem[0] if found_mem else None,
-        pecmd_path=found_pecmd[0] if found_pecmd else None,
-        amcache_path=found_amcache[0] if found_amcache else None,
-        autopsy_path=found_autopsy[0] if found_autopsy else None,
-    )
+    with STATE.lock:
+        try:
+            return _run_pipeline(
+                case_id=req.case_id or f"CASE-{cf_dir.name}",
+                evtx_paths=evtx_paths,
+                pslist_path=found_pslist[0] if found_pslist else None,
+                malfind_path=found_malfind[0] if found_malfind else None,
+                netscan_path=found_netscan[0] if found_netscan else None,
+                e01_path=found_e01[0] if found_e01 else None,
+                mem_path=found_mem[0] if found_mem else None,
+                pecmd_path=found_pecmd[0] if found_pecmd else None,
+                amcache_path=found_amcache[0] if found_amcache else None,
+                autopsy_path=found_autopsy[0] if found_autopsy else None,
+            )
+        except Exception as exc:
+            LOGGER.exception("Folder scan failed")
+            raise HTTPException(status_code=500, detail=f"Folder scan failed: {exc}")
 
 
 @app.post("/api/scan/upload")
 async def api_scan_upload(files: List[UploadFile] = File(...)):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
     uploads_dir = Path(CONFIG.uploads_dir)
     uploads_dir.mkdir(parents=True, exist_ok=True)
     saved: List[Path] = []
     for up in files:
-        dest = uploads_dir / Path(up.filename or "uploaded.evtx").name
+        safe_name = _sanitize_filename(up.filename, "uploaded.evtx")
+        dest = uploads_dir / safe_name
         content = await up.read()
+        if not content:
+            raise HTTPException(status_code=400, detail=f"Uploaded file '{safe_name}' is empty.")
         dest.write_bytes(content)
         saved.append(dest)
-    return _run_pipeline(case_id="CASE-UPLOAD", evtx_paths=saved)
+    with STATE.lock:
+        try:
+            return _run_pipeline(case_id="CASE-UPLOAD", evtx_paths=saved)
+        except Exception as exc:
+            LOGGER.exception("Upload scan failed")
+            raise HTTPException(status_code=500, detail=f"Upload scan failed: {exc}")
 
 
 @app.post("/api/xai/explain")
 def api_xai_explain(req: ExplainRequest):
-    if STATE.analysis_results is None or STATE.xai_engine is None:
-        raise HTTPException(status_code=400, detail="No active analysis or XAI model available.")
-    events = STATE.analysis_results.get("events", [])
-    if req.event_index < 0 or req.event_index >= len(events):
-        raise HTTPException(status_code=400, detail="Invalid event_index")
-    ev = events[req.event_index]
-    row_vec = STATE.analysis_results["df_features"].iloc[ev.get("feature_row_idx", 0)]
-    exp = STATE.xai_engine.explain_instance(row_vec, ev, top_k=6)
-    return {
-        "event": ev,
-        "base_value": exp.get("base_value", 0.0),
-        "attributions": exp.get("attributions", []),
-    }
+    with STATE.lock:
+        if STATE.analysis_results is None or STATE.xai_engine is None:
+            raise HTTPException(status_code=400, detail="No active analysis or XAI model available.")
+        events = STATE.analysis_results.get("events", [])
+        if req.event_index < 0 or req.event_index >= len(events):
+            raise HTTPException(status_code=400, detail="Invalid event_index")
+        ev = events[req.event_index]
+        row_vec = STATE.analysis_results["df_features"].iloc[ev.get("feature_row_idx", 0)]
+        exp = STATE.xai_engine.explain_instance(row_vec, ev, top_k=6)
+        return {
+            "event": ev,
+            "base_value": exp.get("base_value", 0.0),
+            "attributions": exp.get("attributions", []),
+        }
 
 
 @app.post("/api/copilot/ask")
 def api_copilot_ask(req: CopilotRequest):
-    if STATE.analysis_results is None:
-        _run_demo_case()
-    orch = _get_orchestrator()
-    res = orch.stage_4c.answer_forensic_query(
-        query=req.query,
-        analysis_results=STATE.analysis_results,
-        memory_artifacts=STATE.mem_artifacts,
-        zimmerman_artifacts=STATE.zimmerman_artifacts,
-        autopsy_artifacts=STATE.autopsy_artifacts,
-    )
-    return {"answer": res.get("answer", ""), "techniques": res.get("techniques", [])}
+    query = req.query.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Query cannot be empty.")
+    with STATE.lock:
+        if STATE.analysis_results is None:
+            _run_demo_case()
+        orch = _get_orchestrator()
+        res = orch.stage_4c.answer_forensic_query(
+            query=query,
+            analysis_results=STATE.analysis_results,
+            memory_artifacts=STATE.mem_artifacts,
+            zimmerman_artifacts=STATE.zimmerman_artifacts,
+            autopsy_artifacts=STATE.autopsy_artifacts,
+        )
+        return {"answer": res.get("answer", ""), "techniques": res.get("techniques", [])}
 
 
 @app.post("/api/malware/demo")
@@ -429,17 +478,24 @@ def api_malware_demo():
     report = StaticMalwareAnalyzer().analyze_bytes(
         blob, filename=fname, source_path="Built-in Synthetic Test PE (Safe)"
     )
-    STATE.static_malware_report = report
+    with STATE.lock:
+        STATE.static_malware_report = report
     return report
 
 
 @app.post("/api/malware/upload")
 async def api_malware_upload(file: UploadFile = File(...)):
+    safe_name = _sanitize_filename(file.filename, "sample.bin")
     blob = await file.read()
+    if not blob:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(blob) > MAX_MALWARE_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 100 MB static lab limit.")
     report = StaticMalwareAnalyzer().analyze_bytes(
-        blob, filename=file.filename or "sample.bin", source_path=f"Uploaded: {file.filename}"
+        blob, filename=safe_name, source_path=f"Uploaded: {safe_name}"
     )
-    STATE.static_malware_report = report
+    with STATE.lock:
+        STATE.static_malware_report = report
     return report
 
 
@@ -449,74 +505,77 @@ def api_malware_path(req: MalwarePathRequest):
     if not p.exists() or not p.is_file():
         raise HTTPException(status_code=400, detail=f"File not found: {req.file_path}")
     report = StaticMalwareAnalyzer().analyze_file(p)
-    STATE.static_malware_report = report
+    with STATE.lock:
+        STATE.static_malware_report = report
     return report
 
 
 @app.get("/api/custody/verify")
 def api_custody_verify():
-    if STATE.custody_ledger is None:
-        return {"all_verified": False, "items": []}
-    STATE.custody_audit = STATE.custody_ledger.verify_all()
-    return _serialize_state()["custody"]
+    with STATE.lock:
+        if STATE.custody_ledger is None:
+            return {"all_verified": False, "items": []}
+        STATE.custody_audit = STATE.custody_ledger.verify_all()
+        return _serialize_state()["custody"]
 
 
 @app.get("/api/report/{fmt}")
 def api_report_download(fmt: str):
-    if STATE.analysis_results is None:
-        _run_demo_case()
-    res = STATE.analysis_results or {}
-    case_id = res.get("case_id", "CASE-DFIR")
-    rep_gen = ForensicReportGenerator()
+    with STATE.lock:
+        if STATE.analysis_results is None:
+            _run_demo_case()
+        res = STATE.analysis_results or {}
+        case_id = res.get("case_id", "CASE-DFIR")
+        rep_gen = ForensicReportGenerator()
 
-    if fmt == "html":
-        data = rep_gen.build_html_report(
-            results=res,
-            custody_audit=STATE.custody_audit,
-            playbooks=STATE.playbooks,
-            evtx_summary=STATE.evtx_summary,
-            e01_summary=STATE.e01_summary,
-            static_malware_report=STATE.static_malware_report,
-        )
-        return Response(
-            content=data,
-            media_type="text/html",
-            headers={"Content-Disposition": f'attachment; filename="Aegis_Report_{case_id}.html"'},
-        )
-    if fmt == "md":
-        data = rep_gen.build_markdown_report(
-            results=res,
-            custody_audit=STATE.custody_audit,
-            playbooks=STATE.playbooks,
-            evtx_summary=STATE.evtx_summary,
-            e01_summary=STATE.e01_summary,
-            static_malware_report=STATE.static_malware_report,
-        )
-        return Response(
-            content=data,
-            media_type="text/markdown",
-            headers={"Content-Disposition": f'attachment; filename="Aegis_Report_{case_id}.md"'},
-        )
-    if fmt == "json":
-        data = rep_gen.build_json_package(
-            results=res,
-            custody_audit=STATE.custody_audit,
-            playbooks=STATE.playbooks,
-            evtx_summary=STATE.evtx_summary,
-        )
-        return Response(
-            content=data,
-            media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="Aegis_Bundle_{case_id}.json"'},
-        )
-    if fmt == "playbooks_md":
-        data = PlaybookGenerator().export_playbooks_markdown(case_id, STATE.playbooks)
-        return Response(
-            content=data,
-            media_type="text/markdown",
-            headers={"Content-Disposition": f'attachment; filename="Aegis_Playbooks_{case_id}.md"'},
-        )
-    raise HTTPException(status_code=400, detail=f"Unsupported report format: {fmt}")
+        if fmt == "html":
+            data = rep_gen.build_html_report(
+                results=res,
+                custody_audit=STATE.custody_audit,
+                playbooks=STATE.playbooks,
+                evtx_summary=STATE.evtx_summary,
+                e01_summary=STATE.e01_summary,
+                static_malware_report=STATE.static_malware_report,
+            )
+            return Response(
+                content=data,
+                media_type="text/html",
+                headers={"Content-Disposition": f'attachment; filename="Aegis_Report_{case_id}.html"'},
+            )
+        if fmt == "md":
+            data = rep_gen.build_markdown_report(
+                results=res,
+                custody_audit=STATE.custody_audit,
+                playbooks=STATE.playbooks,
+                evtx_summary=STATE.evtx_summary,
+                e01_summary=STATE.e01_summary,
+                static_malware_report=STATE.static_malware_report,
+            )
+            return Response(
+                content=data,
+                media_type="text/markdown",
+                headers={"Content-Disposition": f'attachment; filename="Aegis_Report_{case_id}.md"'},
+            )
+        if fmt == "json":
+            data = rep_gen.build_json_package(
+                results=res,
+                custody_audit=STATE.custody_audit,
+                playbooks=STATE.playbooks,
+                evtx_summary=STATE.evtx_summary,
+            )
+            return Response(
+                content=data,
+                media_type="application/json",
+                headers={"Content-Disposition": f'attachment; filename="Aegis_Bundle_{case_id}.json"'},
+            )
+        if fmt == "playbooks_md":
+            data = PlaybookGenerator().export_playbooks_markdown(case_id, STATE.playbooks)
+            return Response(
+                content=data,
+                media_type="text/markdown",
+                headers={"Content-Disposition": f'attachment; filename="Aegis_Playbooks_{case_id}.md"'},
+            )
+        raise HTTPException(status_code=400, detail=f"Unsupported report format: {fmt}")
 
 
 if __name__ == "__main__":

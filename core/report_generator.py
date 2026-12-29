@@ -281,6 +281,7 @@ class ForensicReportGenerator:
         payload = {
             "case_id": results.get("case_id"),
             "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "total_events": results.get("total_events", 0),
             "metrics": {
                 "total_events": results.get("total_events", 0),
                 "critical_alerts": results.get("critical_alerts", 0),
@@ -291,6 +292,7 @@ class ForensicReportGenerator:
             "evtx_sources": evtx_summary or [],
             "custody_verified": bool(custody_audit.get("allVerified")) if custody_audit else False,
             "mitre_tactics": results.get("mitre_tactics", []),
+            "rag_techniques": results.get("rag_techniques", []),
             "model_metadata": results.get("model_metadata", {}),
             "playbooks": playbooks or [],
             "top_events": results.get("events", [])[:50],

@@ -1,5 +1,8 @@
 let appState = null;
-let selectedEventIdx = 0;
+let selectedEventIndex = 0;
+let activeSeverityFilter = "ALL";
+let searchQuery = "";
+let graphZoom = 1.0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,6 +17,15 @@ function escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function formatSimpleMarkdown(text) {
+  return escapeHtml(text)
+    .replace(/^### (.+)$/gm, "<h4 style='margin:10px 0 4px;color:#38bdf8;'>$1</h4>")
+    .replace(/^## (.+)$/gm, "<h3 style='margin:12px 0 6px;color:#f0f6fc;'>$1</h3>")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
 }
 
 // ---------------------------------------------------------
@@ -74,7 +86,7 @@ async function runScan(url, options, loadingMsg) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Scan failed");
     appState = data;
-    selectedEventIdx = 0;
+    selectedEventIndex = 0;
     renderAll();
   } catch (err) {
     alert(`Error: ${err.message}`);
@@ -82,6 +94,23 @@ async function runScan(url, options, loadingMsg) {
     setLoading(false);
   }
 }
+
+// ---------------------------------------------------------
+// Filters & Search
+// ---------------------------------------------------------
+document.querySelectorAll(".filter-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeSeverityFilter = btn.dataset.sev;
+    renderEventsTable();
+  });
+});
+
+$("process-search").addEventListener("input", (e) => {
+  searchQuery = e.target.value.trim().toLowerCase();
+  renderEventsTable();
+});
 
 // ---------------------------------------------------------
 // Render State
@@ -118,9 +147,20 @@ function renderAll() {
   $("kpi-high").textContent = appState.high_alerts;
   $("kpi-mem").textContent = appState.memory_injections;
 
+  // MITRE Tactics
+  const tactics = appState.mitre_tactics || [];
+  if (tactics.length) {
+    $("tactics-bar").classList.remove("hidden");
+    $("tactics-pills").innerHTML = tactics.map((t) => `<span class="tactic-tag">${escapeHtml(t)}</span>`).join("");
+  } else {
+    $("tactics-bar").classList.add("hidden");
+  }
+
   renderEventsTable();
   renderGraph();
   renderPlaybooks();
+  renderCustody(appState.custody);
+
   if (appState.events && appState.events.length > 0) {
     inspectEvent(0);
   } else {
@@ -132,26 +172,45 @@ function renderEventsTable() {
   const tbody = $("events-tbody");
   tbody.innerHTML = "";
   const events = appState.events || [];
-  if (!events.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted">No events loaded.</td></tr>`;
+  const filtered = events
+    .map((ev, origIdx) => ({ ev, origIdx }))
+    .filter(({ ev }) => {
+      if (activeSeverityFilter !== "ALL" && ev.severity !== activeSeverityFilter) return false;
+      if (searchQuery) {
+        const hay = `${ev.image_name} ${ev.pid} ${ev.command_line}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">No matching processes.</td></tr>`;
     return;
   }
 
-  events.slice(0, 50).forEach((ev, idx) => {
+  const colorMap = { CRITICAL: "#ef4444", HIGH: "#f97316", MEDIUM: "#eab308", BENIGN: "#10b981" };
+
+  filtered.slice(0, 60).forEach(({ ev, origIdx }) => {
     const tr = document.createElement("tr");
-    if (idx === selectedEventIdx) tr.classList.add("selected");
+    if (origIdx === selectedEventIndex) tr.classList.add("selected");
     const riskPct = Math.round((ev.risk_score || 0) * 100);
+    const barColor = colorMap[ev.severity] || "#10b981";
     tr.innerHTML = `
       <td><span class="pill ${escapeHtml(ev.severity)}">${escapeHtml(ev.severity)}</span></td>
-      <td class="mono-sm">${riskPct}%</td>
+      <td>
+        <div class="risk-bar-wrap">
+          <div class="risk-track"><div class="risk-fill" style="width:${riskPct}%;background:${barColor};"></div></div>
+          <span class="mono-sm">${riskPct}%</span>
+        </div>
+      </td>
       <td><strong>${escapeHtml(ev.image_name)}</strong></td>
       <td class="mono-sm">${ev.pid}</td>
       <td class="cmd-cell" title="${escapeHtml(ev.command_line)}">${escapeHtml(ev.command_line)}</td>
     `;
     tr.addEventListener("click", () => {
-      selectedEventIdx = idx;
+      selectedEventIndex = origIdx;
       renderEventsTable();
-      inspectEvent(idx);
+      inspectEvent(origIdx);
     });
     tbody.appendChild(tr);
   });
@@ -162,14 +221,15 @@ async function inspectEvent(idx) {
   if (!ev) return;
   $("inspector-pid").textContent = `PID ${ev.pid} · EventRecordID ${ev.event_record_id ?? "N/A"}`;
 
-  let html = `
-    <div><span class="pill ${escapeHtml(ev.severity)}">${escapeHtml(ev.severity)}</span>
-    <span class="mono-sm" style="margin-left:8px;">Risk: ${Math.round((ev.risk_score || 0) * 100)}%</span></div>
+  $("inspector-body").innerHTML = `
+    <div>
+      <span class="pill ${escapeHtml(ev.severity)}">${escapeHtml(ev.severity)}</span>
+      <span class="mono-sm" style="margin-left:8px;">Risk: ${Math.round((ev.risk_score || 0) * 100)}%</span>
+    </div>
     <pre>${escapeHtml(ev.command_line)}</pre>
-    <div class="mono-sm" style="margin-bottom:10px;">User: ${escapeHtml(ev.user)} | Parent: ${escapeHtml(ev.parent_image_name || "N/A")} (PPID ${ev.ppid})</div>
+    <div class="mono-sm" style="margin-bottom:12px;">User: ${escapeHtml(ev.user)} | Parent: ${escapeHtml(ev.parent_image_name || "N/A")} (PPID ${ev.ppid})</div>
     <div id="xai-box"><span class="muted">Computing SHAP feature attribution...</span></div>
   `;
-  $("inspector-body").innerHTML = html;
 
   try {
     const res = await fetch("/api/xai/explain", {
@@ -179,13 +239,20 @@ async function inspectEvent(idx) {
     });
     if (!res.ok) throw new Error("XAI unavailable");
     const xai = await res.json();
-    const rows = (xai.attributions || []).map((a) => {
-      const pos = a.shapley_value > 0;
-      const sign = pos ? "+" : "";
+    const attrs = xai.attributions || [];
+    const maxAbs = Math.max(...attrs.map((a) => Math.abs(a.shapley_value || 0)), 0.01);
+
+    const rows = attrs.map((a) => {
+      const sv = Number(a.shapley_value || 0);
+      const pos = sv > 0;
+      const pct = Math.min(100, Math.round((Math.abs(sv) / maxAbs) * 100));
       return `
-        <div class="attr-row">
-          <span>${escapeHtml(a.evidence_description || a.feature)}</span>
-          <span class="attr-score ${pos ? "attr-pos" : "attr-neg"}">${sign}${Number(a.shapley_value).toFixed(3)}</span>
+        <div class="shap-item">
+          <div class="shap-top">
+            <span>${escapeHtml(a.evidence_description || a.feature)}</span>
+            <span class="attr-score ${pos ? "attr-pos" : "attr-neg"}">${pos ? "+" : ""}${sv.toFixed(3)}</span>
+          </div>
+          <div class="shap-track"><div class="${pos ? "shap-fill-pos" : "shap-fill-neg"}" style="width:${pct}%;"></div></div>
         </div>
       `;
     }).join("");
@@ -196,8 +263,19 @@ async function inspectEvent(idx) {
 }
 
 // ---------------------------------------------------------
-// Simple Interactive SVG Process Tree
+// Interactive SVG Process Tree with Bezier Edges & Zoom
 // ---------------------------------------------------------
+$("btn-zoom-in").addEventListener("click", () => { graphZoom = Math.min(1.6, graphZoom + 0.15); applyGraphZoom(); });
+$("btn-zoom-out").addEventListener("click", () => { graphZoom = Math.max(0.55, graphZoom - 0.15); applyGraphZoom(); });
+$("btn-zoom-reset").addEventListener("click", () => { graphZoom = 1.0; applyGraphZoom(); });
+
+function applyGraphZoom() {
+  const svg = $("dag-svg");
+  svg.style.transform = `scale(${graphZoom})`;
+  svg.style.transformOrigin = "top left";
+  $("btn-zoom-reset").textContent = `${Math.round(graphZoom * 100)}%`;
+}
+
 function renderGraph() {
   const svg = $("dag-svg");
   const { nodes = [], edges = [] } = appState.graph || {};
@@ -217,7 +295,6 @@ function renderGraph() {
     }
   });
 
-  // BFS layering
   const levels = [];
   const visited = new Set();
   let queue = nodes.filter((n) => inDegree.get(n.id) === 0).map((n) => n.id);
@@ -237,12 +314,13 @@ function renderGraph() {
   const leftovers = nodes.filter((n) => !visited.has(n.id)).map((n) => n.id);
   if (leftovers.length) levels.push(leftovers);
 
-  const colW = 210;
-  const rowH = 68;
-  const width = Math.max(900, levels.length * colW + 80);
+  const colW = 225;
+  const rowH = 72;
+  const width = Math.max(920, levels.length * colW + 80);
   const maxRows = Math.max(...levels.map((l) => l.length), 1);
-  const height = Math.max(420, maxRows * rowH + 60);
+  const height = Math.max(440, maxRows * rowH + 60);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", width);
   svg.setAttribute("height", height);
 
   const pos = new Map();
@@ -252,26 +330,26 @@ function renderGraph() {
     });
   });
 
-  // Draw edges
+  // Curved Bezier edges
   edges.forEach((e) => {
     const p1 = pos.get(e.source);
     const p2 = pos.get(e.target);
     if (!p1 || !p2) return;
+    const x1 = p1.x + 156, y1 = p1.y + 21;
+    const x2 = p2.x, y2 = p2.y + 21;
+    const mx = (x1 + x2) / 2;
     const isInj = e.edge_type === "inject";
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", p1.x + 150);
-    line.setAttribute("y1", p1.y + 20);
-    line.setAttribute("x2", p2.x);
-    line.setAttribute("y2", p2.y + 20);
-    line.setAttribute("stroke", isInj ? "#ef4444" : "#334155");
-    line.setAttribute("stroke-width", isInj ? "2" : "1.5");
-    if (isInj) line.setAttribute("stroke-dasharray", "4 3");
-    svg.appendChild(line);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", isInj ? "#ef4444" : "#334155");
+    path.setAttribute("stroke-width", isInj ? "2" : "1.5");
+    if (isInj) path.setAttribute("stroke-dasharray", "4 3");
+    svg.appendChild(path);
   });
 
   const sevColor = { CRITICAL: "#ef4444", HIGH: "#f97316", MEDIUM: "#eab308", BENIGN: "#10b981" };
 
-  // Draw nodes
   nodes.forEach((n) => {
     const p = pos.get(n.id);
     if (!p) return;
@@ -282,24 +360,24 @@ function renderGraph() {
     const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     rect.setAttribute("x", p.x);
     rect.setAttribute("y", p.y);
-    rect.setAttribute("width", 150);
-    rect.setAttribute("height", 40);
-    rect.setAttribute("rx", 4);
-    rect.setAttribute("fill", "#11161f");
+    rect.setAttribute("width", 156);
+    rect.setAttribute("height", 42);
+    rect.setAttribute("rx", 5);
+    rect.setAttribute("fill", "#101620");
     rect.setAttribute("stroke", color);
-    rect.setAttribute("stroke-width", "1.5");
+    rect.setAttribute("stroke-width", "1.6");
 
     const title = document.createElementNS("http://www.w3.org/2000/svg", "text");
     title.setAttribute("x", p.x + 10);
-    title.setAttribute("y", p.y + 17);
+    title.setAttribute("y", p.y + 18);
     title.setAttribute("fill", "#f0f6fc");
     title.setAttribute("font-size", "12");
     title.setAttribute("font-weight", "600");
-    title.textContent = n.label.slice(0, 18);
+    title.textContent = n.label.slice(0, 19);
 
     const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
     sub.setAttribute("x", p.x + 10);
-    sub.setAttribute("y", p.y + 32);
+    sub.setAttribute("y", p.y + 33);
     sub.setAttribute("fill", "#8b949e");
     sub.setAttribute("font-size", "10.5");
     sub.setAttribute("font-family", "JetBrains Mono, monospace");
@@ -361,8 +439,53 @@ function renderPlaybooks() {
 }
 
 // ---------------------------------------------------------
-// Static Malware Lab
+// Chain of Custody
 // ---------------------------------------------------------
+function renderCustody(custody) {
+  const c = custody || { all_verified: false, items: [] };
+  const banner = $("custody-banner");
+  banner.className = `verdict-banner mb-16 ${c.all_verified ? "clean" : "critical"}`;
+  banner.innerHTML = c.all_verified
+    ? `<span class="pill CLEAR">VERIFIED</span><span>All ${c.items.length} evidence artifact(s) match their sealed SHA-256 and BLAKE3 digests.</span>`
+    : `<span class="pill CRITICAL">UNVERIFIED</span><span>One or more evidence artifacts failed verification or none registered.</span>`;
+
+  $("custody-tbody").innerHTML = (c.items || []).map((it) => `
+    <tr>
+      <td><strong>${escapeHtml(it.file)}</strong></td>
+      <td class="mono-sm">${Number(it.size_bytes || 0).toLocaleString()} B</td>
+      <td><span class="pill ${it.read_only ? "CLEAR" : "MEDIUM"}">${it.read_only ? "READ-ONLY" : "WRITABLE"}</span></td>
+      <td class="mono-sm" title="${escapeHtml(it.sha256)}">${escapeHtml((it.sha256 || "").slice(0, 18))}...</td>
+      <td class="mono-sm" title="${escapeHtml(it.blake3)}">${escapeHtml((it.blake3 || "").slice(0, 18))}...</td>
+    </tr>
+  `).join("");
+}
+
+$("btn-verify-custody").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/custody/verify");
+    const data = await res.json();
+    renderCustody(data);
+  } catch (err) {
+    alert(`Verification failed: ${err.message}`);
+  }
+});
+
+// ---------------------------------------------------------
+// Static Malware Lab (with Drag & Drop)
+// ---------------------------------------------------------
+const dropZone = $("malware-drop-zone");
+dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+dropZone.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("dragover");
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  const fd = new FormData();
+  fd.append("file", f);
+  await runMalware("/api/malware/upload", { method: "POST", body: fd });
+});
+
 $("btn-malware-demo").addEventListener("click", async () => {
   await runMalware("/api/malware/demo", { method: "POST" });
 });
@@ -467,7 +590,7 @@ async function askCopilot(query) {
       body: JSON.stringify({ query }),
     });
     const data = await res.json();
-    $("copilot-answer").textContent = data.answer || "No response.";
+    $("copilot-answer").innerHTML = formatSimpleMarkdown(data.answer || "No response.");
   } catch (err) {
     $("copilot-answer").textContent = `Error: ${err.message}`;
   }
